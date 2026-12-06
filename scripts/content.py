@@ -106,6 +106,17 @@ def shot_refs(platform, config=None):
     return sorted(per_lang), sorted(english)
 
 
+# SVG files come from other repos and are served from this site: anything that can run code is refused (firebase.json
+# also serves them with a sandboxing Content-Security-Policy, in case one is opened directly)
+SVG_ACTIVE = re.compile(r"<script|\bon[a-z]+\s*=|javascript:|<foreignObject", re.I)
+
+
+def check_svg(text):
+    """Problem with an SVG file's content (None when it is fine): scripts, event handlers, javascript: links, foreignObject."""
+    m = SVG_ACTIVE.search(text)
+    return f"contains {m.group(0)!r} (no scripts, event handlers, javascript: links or foreignObject in SVG files)" if m else None
+
+
 TAG = re.compile(r"<\s*(/?)\s*([a-zA-Z][a-zA-Z0-9]*)([^<>]*)>")
 ATTR = re.compile(r'([a-zA-Z_:-]+)\s*=\s*"([^"]*)"')
 # Links: https://, a site path (but not //host or /\host, which browsers treat as another site) or an anchor
@@ -189,6 +200,10 @@ def load(platform, site_dir, source="", config=None):
                 continue
             if len(rel.parts) == 1 or (len(rel.parts) == 2 and rel.parts[0] in LANGS[1:]):
                 assets.append(rel.as_posix())
+                if f.suffix.lower() == ".svg":
+                    problem = check_svg(f.read_text(encoding="utf-8", errors="replace"))
+                    if problem:
+                        problems.append(f"asset {rel.as_posix()} {problem}")
 
     # Texts: the 5 languages, the same keys in each, every required key, only harmless inline HTML
     texts = doc.get("texts")
