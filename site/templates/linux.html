@@ -57,6 +57,7 @@
 </style>
 </head>
 <body>
+<a class="skip" href="#main">{{skip_link}}</a>
 
 <nav>
   <div class="wrap">
@@ -70,27 +71,28 @@
       {{lang_switch}}
       <a class="btn small star-btn" data-goatcounter-click="linux-github-nav" href="https://github.com/Quost/menew-linux" target="_blank" rel="noopener">
         <svg viewBox="0 0 16 16" fill="currentColor"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
-        {{star}}<span class="count" data-stars hidden></span>
+        {{star}}{{stars_count}}
       </a>
     </div>
   </div>
 </nav>
 
+<main id="main">
 <header class="desk">
   <div class="linux-top"></div>
   <div class="desk-body linux">
     <div>
-      <a class="badge" id="rel-badge" data-goatcounter-click="linux-release-badge" data-rel-link href="{{release_url}}" target="_blank" rel="noopener" data-pre="{{badge_pre}}" data-stable="{{badge_stable}}">
-        <b>{{badge_label}}</b> <span data-rel-version>{{release_version}}</span>
+      <a class="badge" data-goatcounter-click="linux-release-badge" href="{{release_url}}" target="_blank" rel="noopener">
+        <b>{{badge_label}}</b> <span>{{release_version}}</span>
       </a>
       <h1>{{h1}}</h1>
       <p class="lead">{{lead}}</p>
       <div class="cta">
-        <a class="btn primary" data-goatcounter-click="linux-download-hero" data-deb-link href="{{deb_url}}">{{cta_deb}} <span data-rel-version>{{release_version}}</span></a>
+        <a class="btn primary" data-goatcounter-click="linux-download-hero" href="{{deb_url}}">{{cta_deb}} <span>{{release_version}}</span></a>
         <a class="btn ghost" data-goatcounter-click="linux-install-hero" href="#install">{{cta_install}}</a>
         <a class="btn ghost" data-goatcounter-click="linux-github-hero" href="https://github.com/Quost/menew-linux" target="_blank" rel="noopener">
           <svg viewBox="0 0 16 16" fill="currentColor"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
-          {{cta_github}}<span class="count" data-stars hidden></span>
+          {{cta_github}}{{stars_count}}
         </a>
         <a class="btn ghost" data-goatcounter-click="linux-parity-hero" href="https://github.com/Quost/menew-linux/blob/main/docs/parity.md" target="_blank" rel="noopener">{{cta_status}}</a>
       </div>
@@ -246,9 +248,9 @@
           <li><span>{{deb3}}</span></li>
           <li><span>{{deb4}}</span></li>
         </ol>
-        <div class="cta dl"><a class="btn primary" data-goatcounter-click="linux-download-deb" data-deb-link href="{{deb_url}}">{{cta_deb}} <span data-rel-version>{{release_version}}</span></a></div>
+        <div class="cta dl"><a class="btn primary" data-goatcounter-click="linux-download-deb" href="{{deb_url}}">{{cta_deb}} <span>{{release_version}}</span></a></div>
         <p class="hint">{{deb_cmd}}</p>
-        <div class="cmd"><code>cd /tmp &amp;&amp; wget <span data-deb-url>{{deb_url}}</span> &amp;&amp; sudo apt install ./<span data-deb-name>{{deb_name}}</span></code><button class="copy-btn" data-done="{{copied}}">{{copy}}</button></div>
+        <div class="cmd"><code>cd /tmp &amp;&amp; wget {{deb_url}} &amp;&amp; sudo apt install ./{{deb_name}}</code><button class="copy-btn" data-done="{{copied}}">{{copy}}</button></div>
         <p class="hint">{{deb_hint}}</p>
       </div>
       <div class="panel" data-panel="appimage">
@@ -256,8 +258,8 @@
           <li><span>{{app1}}</span></li>
           <li><span>{{app2}}</span></li>
         </ol>
-        <div class="cta dl"><a class="btn primary" data-goatcounter-click="linux-download-appimage" data-appimage-link href="{{appimage_url}}">{{cta_appimage}}</a></div>
-        <div class="cmd"><code>chmod +x <span data-appimage-name>{{appimage_name}}</span> &amp;&amp; ./<span data-appimage-name>{{appimage_name}}</span></code><button class="copy-btn" data-done="{{copied}}">{{copy}}</button></div>
+        <div class="cta dl"><a class="btn primary" data-goatcounter-click="linux-download-appimage" href="{{appimage_url}}">{{cta_appimage}}</a></div>
+        <div class="cmd"><code>chmod +x {{appimage_name}} &amp;&amp; ./{{appimage_name}}</code><button class="copy-btn" data-done="{{copied}}">{{copy}}</button></div>
         <p class="hint">{{app_hint}}</p>
       </div>
       <p class="hint verify">{{install_verify}}</p>
@@ -324,9 +326,9 @@
     <h2>{{final_h2}}</h2>
     <p class="sub" style="margin:0 auto">{{final_sub}}</p>
     <div class="cta" style="margin-top:28px;justify-content:center">
-      <a class="btn primary" data-goatcounter-click="linux-download-final" data-deb-link href="{{deb_url}}">{{cta_deb}} <span data-rel-version>{{release_version}}</span></a>
+      <a class="btn primary" data-goatcounter-click="linux-download-final" href="{{deb_url}}">{{cta_deb}} <span>{{release_version}}</span></a>
       <a class="btn ghost" data-goatcounter-click="linux-install-final" href="#install">{{cta_install}}</a>
-      <a class="btn ghost" data-goatcounter-click="linux-github-final" href="https://github.com/Quost/menew-linux" target="_blank" rel="noopener">{{cta_github}}<span class="count" data-stars hidden></span></a>
+      <a class="btn ghost" data-goatcounter-click="linux-github-final" href="https://github.com/Quost/menew-linux" target="_blank" rel="noopener">{{cta_github}}{{stars_count}}</a>
       <a class="btn ghost" data-goatcounter-click="linux-mac-final" href="{{mac_path}}">{{cta_mac}}</a>
     </div>
     <div class="coffee on">
@@ -339,6 +341,8 @@
   </div>
 </div>
 
+</main>
+
 {{family_band}}
 
 <footer>
@@ -350,34 +354,7 @@
 </footer>
 
 <script>
-  const REPO = "Quost/menew-linux";
-  const fmt = n => n >= 1000 ? (n / 1000).toFixed(1).replace(/\.0$/, "") + "k" : String(n);
-  fetch(`https://api.github.com/repos/${REPO}`).then(r => r.ok ? r.json() : null).then(repo => {
-    if (!repo) return;
-    document.querySelectorAll("[data-stars]").forEach(el => { el.textContent = fmt(repo.stargazers_count); el.hidden = false; });
-  }).catch(() => {});
-  // Versão mais recente (inclui pré-lançamentos), lida na hora; sem JS ou se a API falhar, fica o texto gerado no build
-  fetch(`https://api.github.com/repos/${REPO}/releases?per_page=5`).then(r => r.ok ? r.json() : null).then(list => {
-    const rel = Array.isArray(list) && list.find(x => !x.draft && x.tag_name && x.html_url);
-    if (!rel) return;
-    const badge = document.getElementById("rel-badge");
-    badge.querySelector("b").textContent = rel.prerelease ? badge.dataset.pre : badge.dataset.stable;
-    document.querySelectorAll("[data-rel-version]").forEach(el => { el.textContent = "v" + rel.tag_name.replace(/^v/, ""); });
-    document.querySelectorAll("[data-rel-link]").forEach(el => { el.href = rel.html_url; });
-    // the .deb and the AppImage of that release, linked directly
-    const file = suffix => (rel.assets || []).find(a => a.name.endsWith(suffix));
-    const deb = file("_amd64.deb"), app = file("-x86_64.AppImage");
-    if (deb) {
-      document.querySelectorAll("[data-deb-link]").forEach(el => { el.href = deb.browser_download_url; });
-      document.querySelectorAll("[data-deb-url]").forEach(el => { el.textContent = deb.browser_download_url; });
-      document.querySelectorAll("[data-deb-name]").forEach(el => { el.textContent = deb.name; });
-    }
-    if (app) {
-      document.querySelectorAll("[data-appimage-link]").forEach(el => { el.href = app.browser_download_url; });
-      document.querySelectorAll("[data-appimage-name]").forEach(el => { el.textContent = app.name; });
-    }
-  }).catch(() => {});
-
+  // Versão, links do .deb e do AppImage e estrelas vêm prontos do build: o navegador de quem visita não chama a API do GitHub
   // Instalação: abas e botões de copiar
   const track = name => { try { window.goatcounter && window.goatcounter.count({ path: name, event: true }); } catch (e) {} };
   const openTab = name => {

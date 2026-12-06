@@ -11,7 +11,7 @@ also change its page, in the same pull request.
 | Layout and look (`site/templates/*.html`), overview `/` `/pt` `/de` `/es` `/zh`, comparisons `/vs` and `/vs/*` | this repo |
 | Shared strings (navigation, footer, overview texts) in 5 languages | this repo, `site/i18n/<lang>.json` |
 | "More apps by Pururucos" band and footer credit | this repo, `site/family.json` + `static/assets/family/` |
-| SEO: canonical, hreflang, `sitemap.xml`, `robots.txt`, `llms.txt`, JSON-LD, og images, IndexNow | this repo |
+| SEO: canonical, hreflang, `sitemap.xml`, `robots.txt`, `llms.txt`, JSON-LD, og images, IndexNow, the 404 page | this repo |
 | Hosting config: `firebase.json`, `.firebaserc`, `hosting-redirect/` | this repo |
 | `/mac` texts and screenshots (also the screenshots on the overview) | [Quost/menew](https://github.com/Quost/menew) `site/` |
 | `/linux` texts and screenshots | [Quost/menew-linux](https://github.com/Quost/menew-linux) `site/` |
@@ -37,7 +37,7 @@ Generated files are never committed: CI builds the site into `public/` and deplo
 2. for each platform in `platforms.json`, takes the app repo's `site/` folder from `main` (or a local folder, see
    below), validates it against the content contract (`scripts/content.py`) and copies its screenshots;
 3. asks the GitHub Releases API for each app's latest release;
-4. renders every page in the 5 languages, plus `sitemap.xml`, `robots.txt`, `llms.txt` and `build.json`;
+4. renders every page in the 5 languages, plus `404.html`, `sitemap.xml`, `robots.txt`, `llms.txt` and `build.json`;
 5. runs `scripts/check.py` on the result. Any problem fails the build, so nothing broken is ever deployed.
 
 ## Content contract (for app repositories)
@@ -106,17 +106,34 @@ Rules of the contract:
 
 Nothing to flip by hand. At build time:
 
-- **Mac**: the latest non-prerelease release of `Quost/menew` gives the version in the structured data and `llms.txt`
-  (the download button always points to `releases/latest/download/Menew.dmg`).
-- **Linux**: the newest release of `Quost/menew-linux`, prereleases included. A prerelease shows "Preview", a normal
-  release shows "Stable", on `/linux` and on the overview card.
+- **Mac**: the latest non-prerelease release of `Quost/menew` that has `Menew.dmg` uploaded gives the version, the DMG
+  size and the download link (that release's own `Menew.dmg` URL) on the overview, `/mac`, the structured data and
+  `llms.txt`. A newer release whose DMG is still uploading is skipped until the file is there.
+- **Linux**: the newest release of `Quost/menew-linux` that has a `*_amd64.deb`, prereleases included. A prerelease shows
+  "Preview", a normal release shows "Stable", on `/linux` and on the overview card. The `.deb` and the AppImage of that
+  release are linked directly.
 - **Windows**: while `Quost/menew-windows` has no published release, `/windows` is the "coming soon" page (`noindex`,
   not in the sitemap). As soon as it has one (draft releases do not count), `/windows` becomes a download page for that
   release, gets `index, follow` and joins the sitemap, the overview card and `/mac` show it as Preview or Stable.
   The texts for both states are in the Windows content (`win_*` and `win_dl_*`).
 
-The pages also refresh the version and the download link in the browser from the same API, so they are current even
-between builds.
+The file a release must have is `asset` in `platforms.json` (a name or an `fnmatch` pattern; no `asset` means any
+published release counts). Versions, sizes, download links and the GitHub star counts are written into the pages at
+build time: visitors' browsers never call the GitHub API. The stars are read once per build (they are not part of the
+fingerprint, so they refresh with the next build for any other reason).
+
+## SEO details
+
+- **Dates**: each page has its own `lastmod` in the sitemap and `dateModified` in its JSON-LD: the overview follows its
+  template, the shared strings, `site/family.json`, the Mac content and the Mac release; `/mac`, `/linux` and `/windows`
+  follow their template, their content and their release; `/vs` follows `site/compare.json` and its template.
+- **404**: `site/templates/404.html` becomes `public/404.html`, which Firebase Hosting serves for any address that does
+  not exist. It is `noindex`, has no canonical and links to `/`, `/mac`, `/linux` and the other languages.
+- **No em-dash**: the build fails when `site/i18n/*.json` or `site/compare.json` contains U+2014.
+- **Accessibility**: every page has a skip link to `<main id="main">`; the language menu has a translated label, goes
+  to the picked language on a mouse or touch pick, and on Enter (or its Go button) from the keyboard; the gallery buttons
+  and the demo video's pause button have translated labels, and the video does not play for visitors who ask for less
+  motion.
 
 ## Automatic sync (no cross-repo tokens)
 
@@ -161,7 +178,9 @@ deploy. Remove the variable once the app repo is fixed. Locally: `python3 script
 - Then `firebase-tools` (pinned) deploys three targets: `menew` → site `menew-pururucos` (menew.pururucos.com.br, folder
   `public/`), `menew-legacy` → site `menew` (menew.web.app) and `menew-legacy-prd` → site `menew-prd` (menew-prd.web.app).
   The two legacy sites only 301 every path to the new domain (`hosting-redirect/`). Firebase allows one site per target.
-- After a deploy, `scripts/indexnow.py` pings IndexNow with every URL in the sitemap.
+- After a deploy, `scripts/indexnow.py` pings IndexNow with the sitemap URLs (plus `/llms.txt` and `/sitemap.xml`) whose
+  content changed: `build.json` keeps a hash of every page (`pages`), and the workflow saves the live `build.json` before
+  deploying to compare. Without previous hashes it sends every URL.
 - **Deploying is gated by the repo variable `DEPLOY_ENABLED`**. Anything other than `true` builds, checks and uploads
   the result as the `site` artifact, without deploying.
 - Actions are pinned by commit SHA; Dependabot proposes updates weekly.
@@ -193,7 +212,7 @@ GitHub CLI is logged in (`gh auth token`). On Windows, run with `PYTHONUTF8=1` (
 
 1. In the app repo: add `site/content.json` (and screenshots) following the contract.
 2. Here: add an entry to `platforms.json` (`repo`, `page`, `template`, `assets_url`, `release` = `stable` or `any`,
-   `fallback`, `shared`, `required`, `screenshots`), a template in `site/templates/`, a `build_<platform>` method in
+   `asset` (the download a release must have), `fallback`, `shared`, `required`, `screenshots`), a template in `site/templates/`, a `build_<platform>` method in
    `scripts/build.py` (and a call in `Build.run`), the platform in `PAGES` of `scripts/check.py` and in the sitemap
    (`build_seo`), and links to it from the overview.
 3. In the app repo's CI, validate the content with this repo's validator (see the Mac or Linux repo for the job).

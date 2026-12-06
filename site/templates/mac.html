@@ -40,6 +40,7 @@
 </style>
 </head>
 <body>
+<a class="skip" href="#main">{{skip_link}}</a>
 
 <nav>
   <div class="wrap">
@@ -53,29 +54,30 @@
       {{lang_switch}}
       <a class="btn small star-btn" data-goatcounter-click="mac-github-nav" href="https://github.com/Quost/menew" target="_blank" rel="noopener">
         <svg viewBox="0 0 16 16" fill="currentColor"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
-        {{star}}<span class="count" data-stars hidden></span>
+        {{star}}{{stars_count}}
       </a>
     </div>
   </div>
 </nav>
 
+<main id="main">
 <header class="desk">
   <div class="page-top"></div>
   <div class="desk-body">
     <div>
-      <a class="badge" data-goatcounter-click="mac-release-badge" href="https://github.com/Quost/menew/releases/latest" target="_blank" rel="noopener">
-        <b data-version>{{badge_new}}</b> {{mac_badge}} · macOS 14+
+      <a class="badge" data-goatcounter-click="mac-release-badge" href="{{release_url}}" target="_blank" rel="noopener">
+        <b>{{release_badge}}</b> {{mac_badge}} · macOS 14+
       </a>
       <h1>{{mac_h1}}</h1>
       <p class="lead">{{mac_lead}}</p>
       <div class="cta">
-        <a class="btn primary" data-goatcounter-click="mac-download-hero" href="https://github.com/Quost/menew/releases/latest/download/Menew.dmg">
+        <a class="btn primary" data-goatcounter-click="mac-download-hero" href="{{dmg_url}}">
           <svg viewBox="0 0 24 24" fill="currentColor"><path d="M16.37 12.6c-.02-2.3 1.88-3.4 1.96-3.46-1.07-1.56-2.73-1.78-3.32-1.8-1.41-.14-2.76.83-3.48.83-.72 0-1.82-.81-3-.79-1.54.02-2.96.9-3.76 2.27-1.6 2.78-.41 6.9 1.15 9.16.76 1.1 1.67 2.34 2.86 2.3 1.15-.05 1.58-.74 2.97-.74 1.38 0 1.77.74 2.98.72 1.23-.02 2.01-1.12 2.76-2.23.87-1.28 1.23-2.52 1.25-2.58-.03-.01-2.4-.92-2.42-3.65zM14.1 5.86c.63-.77 1.06-1.83.94-2.89-.91.04-2.01.61-2.67 1.37-.58.67-1.1 1.75-.96 2.79 1.02.08 2.05-.52 2.69-1.27z"/></svg>
           {{download_mac}}
         </a>
         <a class="btn ghost" data-goatcounter-click="mac-brew-hero" data-open-tab="brew" href="#install">{{mac_brew}}</a>
       </div>
-      <p class="meta"><span data-meta>{{platforms}}</span> · English, Português, Deutsch, Español, 中文</p>
+      <p class="meta"><span>{{release_meta}}</span> · English, Português, Deutsch, Español, 中文</p>
     </div>
     <div class="pop">
       <img class="light-only" src="{{shots}}/popover-actions-light.png" width="800" height="1200" fetchpriority="high" alt="{{alt_actions}}">
@@ -107,7 +109,7 @@
     <h2>{{mac_install_h2}}</h2>
     <p class="sub" style="margin:0 auto">{{hint_dmg}}</p>
     <div class="cta" style="margin-top:28px;justify-content:center">
-      <a class="btn primary" data-goatcounter-click="download-install" href="https://github.com/Quost/menew/releases/latest/download/Menew.dmg">{{download_menew}}</a>
+      <a class="btn primary" data-goatcounter-click="download-install" href="{{dmg_url}}">{{download_menew}}</a>
       <a class="btn ghost" data-goatcounter-click="github-install" href="https://github.com/Quost/menew" target="_blank" rel="noopener">{{view_source}}</a>
     </div>
     <div class="install">
@@ -164,6 +166,8 @@
   </div>
 </div>
 
+</main>
+
 {{family_band}}
 
 <footer>
@@ -176,23 +180,8 @@
 
 <script>
   const T = {{js_strings}};
-  const REPO = "Quost/menew";
+  // Versão, tamanho do DMG e estrelas vêm prontos do build: o navegador de quem visita não chama a API do GitHub
   const track = name => { try { window.goatcounter && window.goatcounter.count({ path: name, event: true }); } catch (e) {} };
-  const fmt = n => n >= 1000 ? (n / 1000).toFixed(1).replace(/\.0$/, "") + "k" : String(n);
-
-  fetch(`https://api.github.com/repos/${REPO}`).then(r => r.ok ? r.json() : null).then(repo => {
-    if (!repo) return;
-    document.querySelectorAll("[data-stars]").forEach(el => { el.textContent = fmt(repo.stargazers_count); el.hidden = false; });
-  }).catch(() => {});
-
-  fetch(`https://api.github.com/repos/${REPO}/releases/latest`).then(r => r.ok ? r.json() : null).then(rel => {
-    if (!rel) return;
-    const v = rel.tag_name.replace(/^v/, "");
-    document.querySelector("[data-version]").textContent = "v" + v;
-    const dmg = (rel.assets || []).find(a => a.name.endsWith(".dmg"));
-    const size = dmg ? ` · ${(dmg.size / 1048576).toFixed(1)} MB` : "";
-    document.querySelector("[data-meta]").textContent = `${T.version} ${v}${size} · ${T.platforms}`;
-  }).catch(() => {});
 
   // Instalação: abas (e o botão "Homebrew" do topo abre a aba certa)
   const openTab = name => {

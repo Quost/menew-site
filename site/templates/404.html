@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{title}} · Menew</title>
+<!-- Served by Firebase Hosting for any address that does not exist: never indexed, no canonical, not in the sitemap -->
+<meta name="robots" content="noindex, follow">
+{{analytics}}
+<link rel="icon" type="image/png" href="/assets/icon.png">
+<meta name="theme-color" content="#f6f6f9" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0a0a0f" media="(prefers-color-scheme: dark)">
+<style>
+{{style}}
+  /* Página 404 */
+  .nf { min-height: 100vh; display: grid; place-items: center; padding: 60px 0; }
+  .nf .box { max-width: 560px; text-align: center; }
+  .nf .appicon { width: 72px; height: 72px; margin: 0 auto 20px; }
+  .nf h1 { font-size: 34px; letter-spacing: -.03em; margin-bottom: 12px; }
+  .nf p { color: var(--muted); }
+  .nf .cta { justify-content: center; margin: 26px 0 30px; }
+  .nf .btn { background: var(--card); border-color: var(--line); color: var(--text); }
+  .nf h2 { font-size: 15px; font-weight: 600; color: var(--muted); margin-bottom: 10px; }
+  .nf ul { list-style: none; display: grid; gap: 6px; }
+  .nf ul a { color: var(--indigo); font-weight: 600; }
+</style>
+</head>
+<body>
+<main class="wrap nf" id="main">
+  <div class="box">
+    <a href="/"><img class="appicon" src="/assets/icon.png" width="72" height="72" alt="Menew"></a>
+    <h1>{{title}}</h1>
+    <p>{{text}}</p>
+    <div class="cta">
+      <a class="btn" href="/">{{home}}</a>
+      <a class="btn" href="/mac">{{mac}}</a>
+      <a class="btn" href="/linux">{{linux}}</a>
+    </div>
+    <h2>{{langs_title}}</h2>
+    <ul>{{langs}}</ul>
+  </div>
+</main>
+</body>
+</html>

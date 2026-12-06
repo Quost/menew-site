@@ -4,7 +4,8 @@
 The build reads, for each platform in platforms.json:
   - its content (site/ of the app repo at main): a shallow, sparse git clone, or a local folder given with
     --content mac=../menew/site (or MENEW_CONTENT_MAC=...), or the site's fallback (Windows only);
-  - its latest release (GitHub Releases API): version, link, prerelease flag;
+  - its latest release (GitHub Releases API): version, link, prerelease flag, and the file people download
+    ("asset" in platforms.json: a release without it is skipped);
   - the latest commit on main that touched its content (GitHub commits API), for the fingerprint and the page dates.
 
 The fingerprint is a hash of: this repo's commit + each platform's content commit(s) + release id/tag. The build writes it
@@ -18,6 +19,7 @@ live site already has it:
 Set GITHUB_TOKEN (Actions does) to avoid the API's low anonymous rate limit; locally `gh auth token` is used if present.
 """
 import datetime
+import fnmatch
 import hashlib
 import json
 import os
@@ -100,18 +102,45 @@ def api(path, accept="application/vnd.github+json", missing_ok=False, attempts=3
         time.sleep(wait)
 
 
-def pick_release(repo, channel):
-    """Newest published release: "stable" skips prereleases, "any" takes them too. None when there is none."""
-    for rel in api(f"/repos/{repo}/releases?per_page=20") or []:
+def release_asset(rel, pattern):
+    """The uploaded file of a release (GitHub API object) whose name matches `pattern` (fnmatch, e.g. "Menew.dmg" or
+    "*_amd64.deb"), as {"name", "url", "size"}; None when the release does not have it (yet)."""
+    for a in sorted(rel.get("assets") or [], key=lambda a: a.get("name", "")):
+        if a.get("state", "uploaded") == "uploaded" and fnmatch.fnmatchcase(a.get("name", ""), pattern):
+            return {"name": a["name"], "url": a["browser_download_url"], "size": a.get("size") or 0}
+    return None
+
+
+def choose_release(releases, channel, asset=None):
+    """Newest published release of a list (GitHub API, newest first): "stable" skips prereleases, "any" takes them too;
+    with `asset`, a release without that file (e.g. still uploading) is skipped. None when there is none."""
+    for rel in releases or []:
         if rel.get("draft"):
             continue
         if channel == "stable" and rel.get("prerelease"):
             continue
+        picked = release_asset(rel, asset) if asset else None
+        if asset and not picked:
+            continue
         # the files people download (the Linux page links the .deb and the AppImage directly)
         files = {a["name"]: a["browser_download_url"] for a in rel.get("assets") or [] if a.get("state", "uploaded") == "uploaded"}
         return {"tag": rel["tag_name"], "id": rel["id"], "prerelease": bool(rel["prerelease"]),
-                "url": rel["html_url"], "published": (rel.get("published_at") or "")[:10], "files": files}
+                "url": rel["html_url"], "published": (rel.get("published_at") or "")[:10], "files": files, "asset": picked}
     return None
+
+
+def pick_release(repo, channel, asset=None):
+    """choose_release() over the repo's 20 newest releases."""
+    return choose_release(api(f"/repos/{repo}/releases?per_page=20"), channel, asset)
+
+
+def stars(repo):
+    """Stargazer count of a repo, or None when the API does not answer (the pages then show no count)."""
+    try:
+        return int((api(f"/repos/{repo}") or {})["stargazers_count"])
+    except (SystemExit, KeyError, TypeError, ValueError) as e:
+        print(f"stars of {repo} not available ({e})", file=sys.stderr)
+        return None
 
 
 def assets_path(doc):
@@ -132,7 +161,7 @@ def remote_state(platform, cfg):
     """What the fingerprint needs for one platform, from the API only (no clone)."""
     repo = cfg["repo"]
     raw = api(f"/repos/{repo}/contents/site/content.json?ref=main", "application/vnd.github.raw", missing_ok=True)
-    state = {"repo": repo, "release": pick_release(repo, cfg["release"])}
+    state = {"repo": repo, "release": pick_release(repo, cfg["release"], cfg.get("asset"))}
     if raw is None:
         # without a fallback this is a content problem: the build reports it (or uses the last good content)
         state.update(content="fallback" if cfg.get("fallback") else "missing", commits=[])
@@ -171,7 +200,7 @@ def local_state(platform, cfg, site_dir, offline=False):
         pass
     if not commits:
         commits.append({"sha": "local", "date": datetime.date.today().isoformat()})
-    release = None if offline else pick_release(cfg["repo"], cfg["release"])
+    release = None if offline else pick_release(cfg["repo"], cfg["release"], cfg.get("asset"))
     return {"repo": cfg["repo"], "release": release, "content": f"local:{site_dir.name}", "commits": commits}
 
 
