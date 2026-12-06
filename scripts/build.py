@@ -22,6 +22,7 @@ Python standard library only. Edit the templates and texts, never the generated 
 import argparse
 import datetime
 import functools
+import hashlib
 import html as htmllib
 import http.server
 import json
@@ -148,15 +149,52 @@ def lang_paths(page=""):
     return "{" + ",".join(f"{c}:'" + (f"/{page}" if c == "en" else f"/{c}" + (f"/{page}" if page else "")) + "'" for c in LANGS) + "}"
 
 
-def switch(current, paths=None):
+def switch(current, label, go, paths=None):
+    """Language menu. Picking with the mouse or a touch screen goes right away; with the keyboard the arrows only move the
+    choice (they fire "change" in some browsers) and Enter or the Go button (shown when it has focus) goes."""
     options = "".join(
         f'<option value="{code}"{" selected" if code == current else ""}>{name}</option>'
         for code, (_, name) in LANGS.items())
-    return ('<select class="lang" aria-label="Language" onchange="'
-            "try{localStorage.setItem('menew-lang',this.value)}catch(e){}"
-            "try{goatcounter.count({path:'lang-'+this.value,event:true})}catch(e){}"
+    return ('<span class="lang-pick"><select class="lang" id="lang-select" aria-label="' + htmllib.escape(label) + '">'
+            + options + '</select><button type="button" class="lang-go sr-only">' + htmllib.escape(go) + '</button></span>'
+            "<script>(function(){var s=document.getElementById('lang-select'),kb=false,"
             # Fixed addresses: the <select> value never becomes a URL directly (CodeQL alert)
-            "var u=" + (paths or lang_paths()) + "[this.value];if(u)location.href=u\">" + options + "</select>")
+            "P=" + (paths or lang_paths()) + ";"
+            "function go(){var v=s.value,u=P[v];try{localStorage.setItem('menew-lang',v)}catch(e){}"
+            "try{goatcounter.count({path:'lang-'+v,event:true})}catch(e){}"
+            f"if(u&&v!=='{current}')location.href=u}}"
+            "s.addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();go()}"
+            "else if(e.key.length===1||/^(Arrow|Home|End|Page)/.test(e.key))kb=true});"
+            "s.addEventListener('pointerdown',function(){kb=false});"
+            "s.addEventListener('change',function(){if(!kb)go()});"
+            "s.nextElementSibling.addEventListener('click',go)})()</script>")
+
+
+def lastmod(*dates):
+    """Newest of some ISO dates (YYYY-MM-DD), ignoring empty ones; None when there is none."""
+    dates = [d for d in dates if d]
+    return max(dates) if dates else None
+
+
+def page_date(own, state):
+    """When a platform-driven page last changed: its own files here, the content it was built from, its release."""
+    rel = (state or {}).get("release") or {}
+    return lastmod(own, *[c.get("date") for c in content_commits(state or {})], rel.get("published"))
+
+
+def count_label(n):
+    """Star count the way GitHub shows it: 999, 1.2k, 12k"""
+    return f"{n / 1000:.1f}".rstrip("0").rstrip(".") + "k" if n >= 1000 else str(n)
+
+
+def file_size(size):
+    return f"{size / 1048576:.1f} MB"
+
+
+def page_url(rel):
+    """Public URL of a generated HTML file (cleanUrls: mac/index.html is /mac)"""
+    rel = rel[:-len("index.html")].rstrip("/") if rel.endswith("index.html") else rel
+    return SITE + "/" + rel if rel else SITE + "/"
 
 
 def ld_json(data):
@@ -194,6 +232,15 @@ def write(out, rel, text):
 
 # ---------------------------------------------------------------- the build
 
+def git_date(*paths):
+    """Date (YYYY-MM-DD) of the last commit here touching these paths; today when they have uncommitted changes."""
+    today = datetime.date.today().isoformat()
+    args = ["git", "-C", str(ROOT)]
+    if subprocess.run(args + ["status", "--porcelain", "--", *paths], capture_output=True, text=True).stdout.strip():
+        return today
+    return subprocess.run(args + ["log", "-1", "--format=%cs", "--", *paths], capture_output=True, text=True).stdout.strip() or today
+
+
 def annotate(level, title, message):
     """A GitHub Actions annotation (shown on the run's summary page); a plain line anywhere else."""
     esc = lambda t: str(t).replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
@@ -222,6 +269,11 @@ class Build:
             if keys:
                 raise SystemExit(f"site/i18n/{lang}.json is missing {keys}")
         self.compare = json.loads(read_text(ROOT / "site/compare.json"))
+        # No em-dash in the site's own texts (house style): write ":" or "," instead
+        dashes = [f"site/i18n/{lang}.json: {k}" for lang, t in self.shared.items() for k, v in t.items() if "\u2014" in v]
+        dashes += ["site/compare.json"] if "\u2014" in read_text(ROOT / "site/compare.json") else []
+        if dashes:
+            raise SystemExit("em-dash (U+2014) in the site texts; use \":\" or \",\" instead:\n  " + "\n  ".join(dashes))
         self.template = read_text(ROOT / "site/templates/overview.html")
         self.style = re.search(r"<style>\n(.*?)</style>", self.template, re.S).group(1)
         self.load_sources(overrides)
@@ -242,7 +294,7 @@ class Build:
                     if not cfg.get("fallback"):
                         raise SystemExit(f"{platform} has no fallback content")
                     state = {"repo": cfg["repo"], "content": "fallback", "commits": [],
-                             "release": None if self.offline else sources.pick_release(cfg["repo"], cfg["release"])}
+                             "release": None if self.offline else sources.pick_release(cfg["repo"], cfg["release"], cfg.get("asset"))}
                     site_dir, label = ROOT / cfg["fallback"], "fallback"
                 elif where:
                     state = sources.local_state(platform, cfg, where, self.offline)
@@ -277,20 +329,26 @@ class Build:
         self.fingerprint = sources.fingerprint(self.site_commit, self.states)
 
         mac, linux, win = (self.states[p]["release"] for p in ("mac", "linux", "windows"))
+        self.mac_rel = mac
         self.version = mac["tag"].lstrip("v") if mac else "dev"
         self.linux_rel = linux
         self.linux_pre = linux["prerelease"] if linux else True
         self.win_rel = win
         self.win_released = win is not None
-        # Date of the last change to the site: this repo's site files, each app's content and each release
-        dirty = subprocess.run(["git", "-C", str(ROOT), "status", "--porcelain", "--", "site", "static", "platforms.json"],
-                               capture_output=True, text=True).stdout.strip()
-        own = datetime.date.today().isoformat() if dirty else (
-            subprocess.run(["git", "-C", str(ROOT), "log", "-1", "--format=%cs", "--", "site", "static", "platforms.json"],
-                           capture_output=True, text=True).stdout.strip() or datetime.date.today().isoformat())
-        dates = [own] + [c["date"] for s in self.states.values() for c in content_commits(s)] \
-                      + [s["release"]["published"] for s in self.states.values() if s.get("release") and s["release"]["published"]]
-        self.updated = max(dates)
+        # Stars on the GitHub buttons, read once here (visitors' browsers never call the GitHub API)
+        repos = {self.config["platforms"][p]["repo"] for p in ("mac", "linux")}
+        self.stars = {} if self.offline else {repo: sources.stars(repo) for repo in sorted(repos)}
+        # When each page last changed (sitemap lastmod and JSON-LD dateModified): its own files here, plus the content and
+        # the release it shows. The /vs pages only change with their data.
+        mac_s = self.states["mac"]
+        self.dates = {
+            "overview": lastmod(page_date(git_date("site/templates/overview.html", "site/i18n", "site/family.json"), mac_s)),
+            "mac": page_date(git_date("site/templates/mac.html"), mac_s),
+            "linux": page_date(git_date("site/templates/linux.html"), self.states["linux"]),
+            "windows": page_date(git_date("site/templates/windows.html"), self.states["windows"]),
+            "vs": git_date("site/compare.json", "site/templates/compare.html"),
+        }
+        self.updated = lastmod(*self.dates.values())
 
     def use_last_good(self, platform, cfg, state, error):
         """Builds a platform whose content on main is broken from the commit the live site was built from (the live
@@ -335,6 +393,26 @@ class Build:
         values = {k: self.shared[lang][k] for k in cfg["shared"]}
         values.update(self.texts(platform, lang))
         return values
+
+    def stars_count(self, platform):
+        n = self.stars.get(self.config["platforms"][platform]["repo"])
+        return f'<span class="count">{count_label(n)}</span>' if n is not None else ""
+
+    def dmg_url(self):
+        """The Mac download: the DMG of the release the build picked (never a moving "latest" link)"""
+        asset = (self.mac_rel or {}).get("asset")
+        return asset["url"] if asset else f"https://github.com/{self.config['platforms']['mac']['repo']}/releases/latest"
+
+    def mac_release_values(self, t):
+        """Version, file size and download link of the Mac release, written into the page at build time"""
+        asset = (self.mac_rel or {}).get("asset")
+        meta = t["platforms"]
+        if self.mac_rel:
+            meta = f"{t['version']} {self.version}" + (f" · {file_size(asset['size'])}" if asset and asset["size"] else "") + f" · {meta}"
+        repo = self.config["platforms"]["mac"]["repo"]
+        return {"dmg_url": self.dmg_url(), "release_badge": f"v{self.version}" if self.mac_rel else t["badge_new"],
+                "release_url": self.mac_rel["url"] if self.mac_rel else f"https://github.com/{repo}/releases/latest",
+                "release_meta": meta, "stars_count": self.stars_count("mac")}
 
     def win_badge(self, lang):
         t = self.shared[lang]
@@ -425,11 +503,11 @@ class Build:
             "operatingSystem": "macOS 14 or later",
             "applicationCategory": "UtilitiesApplication",
             "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"},
-            "downloadUrl": "https://github.com/Quost/menew/releases/latest/download/Menew.dmg",
+            "downloadUrl": self.dmg_url(),
             "image": f"{SITE}/assets/og/{lang}.png",
             "screenshot": [f"{SITE}{shots}/{name}-dark.png" for name in self.config["platforms"]["mac"]["screenshots"]],
             "softwareVersion": self.version,
-            "dateModified": self.updated,
+            "dateModified": self.dates["overview"],
             "featureList": [plain(texts[f"b{i}_t"]) + ": " + plain(texts[f"b{i}_d"]) for i in range(1, 6)]
                            + [plain(texts[f"f{i}_t"]) + ": " + plain(texts[f"f{i}_d"]) for i in range(1, 7)]
                            + [plain(texts[f"act_l{i}"]) for i in range(1, 11)]
@@ -475,7 +553,8 @@ class Build:
                 "shots": "/assets" if lang == "en" else f"/assets/{lang}",
                 "og_image": f"{SITE}/assets/og/{lang}.png",
                 "og_locale": OG_LOCALE[lang],
-                "lang_switch": switch(lang),
+                "lang_switch": switch(lang, texts["lang_label"], texts["lang_go"]),
+                **self.mac_release_values(texts),
                 "linux_path": path(lang, "linux"), "mac_path": path(lang, "mac"), "windows_path": path(lang, "windows"),
                 "jsonld": self.overview_jsonld(lang, texts, n_faq, n_rep),
                 **{f"f{i}_d_fold": fold(texts[f"f{i}_d"], texts["more"]) for i in range(1, 7)},
@@ -492,8 +571,8 @@ class Build:
                 "win_badge": self.win_badge(lang),
                 "win_card_d": win["win_card_d"] if self.win_released else texts["plat_win_d"],
                 "win_card_cta": plain(win["win_h1"]) if self.win_released else texts["plat_win_cta"],
-                "js_strings": json.dumps({**{k: texts[k] for k in ("version", "notch_meeting", "notch_join", "notch_focus")},
-                                          **{k: htmllib.unescape(texts[k]) for k in ("platforms", "plat_linux_cta")},
+                "js_strings": json.dumps({**{k: texts[k] for k in ("notch_meeting", "notch_join", "notch_focus")},
+                                          **{k: htmllib.unescape(texts[k]) for k in ("plat_linux_cta", "video_play", "video_pause")},
                                           "win_name": plain(win["win_h1"]),
                                           "linux_path": path(lang, "linux"), "windows_path": path(lang, "windows")}, ensure_ascii=False),
             })
@@ -521,7 +600,7 @@ class Build:
                  "about": {"@type": "SoftwareApplication", "name": "Menew", "alternateName": "Menew for Mac", "operatingSystem": "macOS",
                            "url": SITE + "/mac", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"},
                            "author": self.org, "publisher": self.org},
-                 "dateModified": self.updated},
+                 "dateModified": self.dates["vs"]},
                 {"@type": "BreadcrumbList", "itemListElement": [
                     {"@type": "ListItem", "position": 1, "name": "Menew", "item": SITE + "/"},
                     {"@type": "ListItem", "position": 2, "name": "Comparisons", "item": f"{SITE}/vs"},
@@ -547,7 +626,7 @@ class Build:
         index_desc = "How Menew, a free and open source Mac menu bar app, compares with Raycast, Maccy, Rectangle, iStat Menus, CleanShot X and Otter."
         index_ld = {"@context": "https://schema.org", "@graph": [
             {"@type": "CollectionPage", "name": index_title, "url": f"{SITE}/vs", "description": index_desc, "inLanguage": "en",
-             "publisher": self.org, "dateModified": self.updated,
+             "publisher": self.org, "dateModified": self.dates["vs"],
              "mainEntity": {"@type": "ItemList", "itemListElement": [
                  {"@type": "ListItem", "position": i, "name": c["title"], "url": f"{SITE}/vs/{slug}"}
                  for i, (slug, c) in enumerate(self.compare.items(), 1)]}},
@@ -578,7 +657,8 @@ class Build:
             "home": path(lang), "mac_path": path(lang, "mac"), "linux_path": path(lang, "linux"), "windows_path": path(lang, "windows"),
             "shots": cfg["assets_url"] if lang == "en" else f"{cfg['assets_url']}/{lang}",
             "og_image": f"{SITE}/assets/og/{lang}.png", "og_locale": OG_LOCALE[lang],
-            "lang_switch": switch(lang, lang_paths(page)), "style": self.style, "analytics": ANALYTICS,
+            "lang_switch": switch(lang, self.shared[lang]["lang_label"], self.shared[lang]["lang_go"], lang_paths(page)),
+            "style": self.style, "analytics": ANALYTICS, "stars_count": self.stars_count(platform),
             "jsonld": ld_json(ld),
             "family_band": self.family_band(lang), "family_credit": self.family_credit(lang),
             "win_badge": self.win_badge(lang),
@@ -594,19 +674,18 @@ class Build:
             mac_url = page_link(lang, "mac")
             ld = {"@context": "https://schema.org", "@graph": [
                 {"@type": "WebPage", "name": plain(tx["mac_title"]), "url": mac_url, "description": plain(tx["mac_meta_desc"]),
-                 "inLanguage": LANGS[lang][0], "dateModified": self.updated, "isPartOf": {"@type": "WebSite", "name": "Menew", "url": url(lang)},
+                 "inLanguage": LANGS[lang][0], "dateModified": self.dates["mac"], "isPartOf": {"@type": "WebSite", "name": "Menew", "url": url(lang)},
                  "about": {"@type": "SoftwareApplication", "name": "Menew", "alternateName": "Menew for Mac", "url": mac_url,
                            "operatingSystem": "macOS 14 or later", "applicationCategory": "UtilitiesApplication",
-                           "downloadUrl": "https://github.com/Quost/menew/releases/latest/download/Menew.dmg", "softwareVersion": self.version,
+                           "downloadUrl": self.dmg_url(), "softwareVersion": self.version,
                            "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "isAccessibleForFree": True,
                            "license": "https://www.gnu.org/licenses/gpl-3.0.html", "author": self.org, "publisher": self.org}},
                 {"@type": "BreadcrumbList", "itemListElement": [
                     {"@type": "ListItem", "position": 1, "name": "Menew", "item": url(lang)},
                     {"@type": "ListItem", "position": 2, "name": "Mac", "item": mac_url}]},
             ]}
-            self.platform_page("mac", lang, ld, {"js_strings": json.dumps(
-                {"copied": tx["copied"], "version": tx["version"], "ai_prompt": tx["ai_prompt"],
-                 "platforms": htmllib.unescape(tx["platforms"])}, ensure_ascii=False)})
+            self.platform_page("mac", lang, ld, {**self.mac_release_values(tx), "js_strings": json.dumps(
+                {"copied": tx["copied"], "ai_prompt": tx["ai_prompt"]}, ensure_ascii=False)})
         print("mac: 5 languages")
 
     def build_linux(self):
@@ -614,8 +693,8 @@ class Build:
         rel = self.linux_rel
         cfg = self.config["platforms"]["linux"]
 
-        # the .deb and the AppImage of the release, linked directly (the page's script refreshes them from the API);
-        # before a release has them, the links go to the releases page
+        # the .deb and the AppImage of the release, linked directly; before a release has them, the links go to the
+        # releases page
         files = (rel or {}).get("files") or {}
         def pick(suffix, fallback):
             name = next((n for n in sorted(files) if n.endswith(suffix)), None)
@@ -638,7 +717,7 @@ class Build:
                      for p in ("pc", "cc", "tl") for i in range(1, sum(1 for k in t if re.fullmatch(rf"{p}\d+_t", k)) + 1)]
             ld = {"@context": "https://schema.org", "@graph": [
                 {"@type": "WebPage", "name": plain(t["title"]), "url": page_url, "description": htmllib.unescape(t["meta_desc"]),
-                 "inLanguage": LANGS[lang][0], "dateModified": self.updated,
+                 "inLanguage": LANGS[lang][0], "dateModified": self.dates["linux"],
                  "isPartOf": {"@type": "WebSite", "name": "Menew", "url": url(lang)}},
                 {"@type": "SoftwareApplication", "name": "Menew for Linux", "alternateName": ["Menew Linux", "Quost Menew for Linux"],
                  "disambiguatingDescription": "Free, open source Linux port of the Menew menu bar app by Pururucos (pururucos.com.br). "
@@ -680,7 +759,7 @@ class Build:
             win_url = page_link(lang, "windows")
             graph = [
                 {"@type": "WebPage", "name": plain(title), "url": win_url, "description": plain(desc),
-                 "inLanguage": LANGS[lang][0], "dateModified": self.updated, "isPartOf": {"@type": "WebSite", "name": "Menew", "url": url(lang)}},
+                 "inLanguage": LANGS[lang][0], "dateModified": self.dates["windows"], "isPartOf": {"@type": "WebSite", "name": "Menew", "url": url(lang)}},
                 {"@type": "BreadcrumbList", "itemListElement": [
                     {"@type": "ListItem", "position": 1, "name": "Menew", "item": url(lang)},
                     {"@type": "ListItem", "position": 2, "name": "Windows", "item": win_url}]},
@@ -710,11 +789,12 @@ class Build:
             nonlocal entries
             alternates = "".join(f'\n    <xhtml:link rel="alternate" hreflang="{LANGS[c][0]}" href="{page_link(c, page) if page else url(c)}"/>' for c in LANGS)
             alternates += f'\n    <xhtml:link rel="alternate" hreflang="x-default" href="{page_link("en", page) if page else url("en")}"/>'
-            entries += "".join(f"\n  <url>\n    <loc>{page_link(c, page) if page else url(c)}</loc>\n    <lastmod>{self.updated}</lastmod>{alternates}\n  </url>"
+            date = self.dates[page or "overview"]
+            entries += "".join(f"\n  <url>\n    <loc>{page_link(c, page) if page else url(c)}</loc>\n    <lastmod>{date}</lastmod>{alternates}\n  </url>"
                                for c in LANGS)
 
         add("")
-        entries += "".join(f"\n  <url>\n    <loc>{SITE}/vs{p}</loc>\n    <lastmod>{self.updated}</lastmod>\n  </url>"
+        entries += "".join(f"\n  <url>\n    <loc>{SITE}/vs{p}</loc>\n    <lastmod>{self.dates['vs']}</lastmod>\n  </url>"
                            for p in [""] + [f"/{slug}" for slug in self.compare])
         add("linux")
         add("mac")
@@ -764,7 +844,7 @@ class Build:
             *[f"### {plain(e[f'faq{i}_q'])}\n\n{plain(e[f'faq{i}_a'])}\n" for i in range(1, n_faq + 1)],
             "## Install", "",
             f"- Mac download page (DMG, Homebrew, from source, requirements): {SITE}/mac",
-            "- Download: https://github.com/Quost/menew/releases/latest/download/Menew.dmg",
+            f"- Download: {self.dmg_url()}",
             "- Homebrew: `brew tap quost/menew https://github.com/Quost/menew && brew install --cask menew`", "",
             "## Links", "",
             f"- Website: {SITE}/ (also in Portuguese, German, Spanish and Chinese: {SITE}/pt, {SITE}/de, {SITE}/es, {SITE}/zh)",
@@ -778,12 +858,31 @@ class Build:
         ]
         write(self.out, "llms.txt", "\n".join(lines) + "\n")
 
-        # build.json: what this build was made from; the scheduled workflow compares its fingerprint before rebuilding
+        print("sitemap.xml, robots.txt, llms.txt")
+
+    def build_info(self):
+        """build.json: what this build was made from (the scheduled workflow compares its fingerprint before rebuilding;
+        --last-good reads the platforms' commits) and a hash of every page (IndexNow only sends the pages that changed)."""
+        files = [f for f in sorted(self.out.rglob("*.html")) if f.name != "404.html"]
+        files += [self.out / "llms.txt", self.out / "sitemap.xml"]
+        pages = {page_url(f.relative_to(self.out).as_posix()): hashlib.sha256(f.read_bytes()).hexdigest()[:16] for f in files}
         info = {"fingerprint": self.fingerprint, "site": self.site_commit, "updated": self.updated,
                 "built_at": datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0).isoformat(),
-                "platforms": {p: self.record(s) for p, s in self.states.items()}}
+                "platforms": {p: self.record(s) for p, s in self.states.items()}, "pages": pages}
         write(self.out, "build.json", json.dumps(info, indent=2) + "\n")
-        print("sitemap.xml, robots.txt, llms.txt, build.json")
+        print(f"build.json ({len(pages)} pages)")
+
+    def build_404(self):
+        """The page Firebase Hosting serves for any address that does not exist: noindex, links to the main pages"""
+        t = self.shared
+        items = "".join(f'<li lang="{LANGS[c][0]}"><a href="{path(c)}">{name}</a> · {htmllib.escape(t[c]["nf_title"])}</li>'
+                        for c, (_, name) in LANGS.items() if c != "en")
+        e = t["en"]
+        values = {"style": self.style, "analytics": ANALYTICS, "title": e["nf_title"], "text": e["nf_text"],
+                  "home": e["nf_home"], "mac": e["nav_mac"], "linux": e["nav_linux"], "langs_title": e["nf_langs"],
+                  "langs": items}
+        write(self.out, "404.html", render(read_text(ROOT / "site/templates/404.html"), values, label="404"))
+        print("404.html")
 
     @staticmethod
     def record(state):
@@ -808,7 +907,9 @@ class Build:
         self.build_mac()
         self.build_linux()
         self.build_windows()
+        self.build_404()
         self.build_seo()
+        self.build_info()
 
 
 # ---------------------------------------------------------------- local preview

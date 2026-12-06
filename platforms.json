@@ -11,12 +11,13 @@
       "template": "mac.html",
       "assets_url": "/assets",
       "release": "stable",
+      "asset": "Menew.dmg",
       "fallback": null,
       "shared": [
         "alt_actions", "badge_new", "coffee_button", "coffee_text", "download_mac", "download_menew", "footer_bug",
         "footer_contribute", "footer_linux", "footer_releases", "footer_source", "license", "mac_see_all", "nav_features",
         "nav_linux", "nav_windows", "plat_linux_cta", "plat_win_t", "platforms", "site_stats", "sponsor_button", "star",
-        "version", "view_source"
+        "version", "view_source", "skip_link"
       ],
       "required": ["mac_title", "mac_meta_desc", "copied", "ai_prompt"],
       "screenshots": ["popover-now", "hub-memory", "hub-recordings", "palette", "panel0", "popover-actions", "capture", "popover-notes"]
@@ -28,12 +29,13 @@
       "template": "linux.html",
       "assets_url": "/assets/linux",
       "release": "any",
+      "asset": "*_amd64.deb",
       "fallback": null,
       "shared": [
         "star", "license", "footer_source", "site_stats", "sponsor_button", "coffee_text", "coffee_button", "footer_bug",
-        "footer_contribute"
+        "footer_contribute", "skip_link"
       ],
-      "required": ["pc1_t", "pc1_d", "cc1_t", "cc1_d", "tl1_t", "tl1_d", "n1_t", "n1_d"],
+      "required": ["pc1_t", "pc1_d", "cc1_t", "cc1_d", "tl1_t", "tl1_d", "n1_t", "n1_d", "badge_pre", "badge_stable"],
       "screenshots": ["palette", "palette-conversion", "clipboard", "clipboard-images", "capture-editor", "monitor"]
     },
     "windows": {
@@ -46,7 +48,7 @@
       "fallback": "site/fallback/windows",
       "shared": [
         "download_mac", "footer_linux", "footer_source", "mac_see_all", "nav_features", "nav_linux", "nav_mac",
-        "plat_linux_cta", "site_stats", "view_source", "version"
+        "plat_linux_cta", "site_stats", "view_source", "version", "skip_link"
       ],
       "required": ["win_title", "win_meta_desc", "win_dl_title", "win_dl_meta_desc", "win_dl_lead", "win_card_d"],
       "screenshots": []

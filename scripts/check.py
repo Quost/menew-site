@@ -6,7 +6,8 @@
 Fails (exit 1, with a list) when: a page or language is missing; a placeholder was left unfilled; an internal link,
 image or video points to nothing; a page links to the old menew.web.app / menew-prd.web.app addresses; a canonical,
 hreflang or html lang is wrong; structured data is not valid JSON; the sitemap lists a page that does not exist or is
-noindex (or misses one that is indexable); robots.txt, llms.txt, build.json, the IndexNow key file or an og image is missing.
+noindex (or misses one that is indexable); robots.txt, llms.txt, build.json, the IndexNow key file or an og image is missing;
+404.html is missing or indexable (it has no canonical and is never in the sitemap).
 """
 import json
 import re
@@ -76,6 +77,11 @@ def check(out):
             except json.JSONDecodeError as e:
                 problems.append(f"{rel}: structured data is not valid JSON ({e})")
         page_url = url_of(out, f)
+        if rel == "404.html":
+            # served for every address that does not exist: no canonical of its own, never indexed
+            if not re.search(r'<meta name="robots" content="noindex', text):
+                problems.append("404.html must be noindex")
+            continue
         if re.search(r'<meta name="robots" content="noindex', text):
             noindex.add(page_url)
         canon = re.search(r'<link rel="canonical" href="([^"]+)">', text)
@@ -128,9 +134,11 @@ def check(out):
             problems.append("sitemap.xml lists a URL twice")
         for f in html_files:
             u = url_of(out, f)
-            if u not in noindex and u not in locs:
+            if f.relative_to(out).as_posix() != "404.html" and u not in noindex and u not in locs:
                 problems.append(f"{u} is indexable but not in sitemap.xml")
 
+    if not (out / "404.html").is_file():
+        problems.append("404.html is missing")
     robots = out / "robots.txt"
     if not robots.is_file() or f"Sitemap: {SITE}/sitemap.xml" not in robots.read_text(encoding="utf-8"):
         problems.append("robots.txt is missing or does not point to the sitemap")

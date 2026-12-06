@@ -91,6 +91,10 @@
   }
   a { color: inherit; text-decoration: none; }
   img { max-width: 100%; display: block; }
+  /* Accessibility: skip link and text only screen readers get (visible once focused) */
+  .skip { position: absolute; left: 12px; top: -80px; z-index: 50; padding: 10px 16px; border-radius: 10px; background: var(--bg-elev); color: var(--text); font-weight: 600; box-shadow: var(--shadow); border: 1px solid var(--line); }
+  .skip:focus { top: 12px; }
+  .sr-only:not(:focus) { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
   .wrap { width: min(1160px, 100% - 32px); margin: 0 auto; }
   .grad { background: var(--brand); -webkit-background-clip: text; background-clip: text; color: transparent; }
 
@@ -112,6 +116,8 @@
     border: 1px solid var(--line); border-radius: 9px; padding: 7px 10px 7px 28px;
   }
   .lang:hover { color: var(--text); }
+  .lang-pick { display: inline-flex; align-items: center; gap: 6px; }
+  .lang-go { font: inherit; font-size: 13px; font-weight: 600; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--text); cursor: pointer; }
 
   /* Botões */
   .btn {
@@ -190,6 +196,9 @@
   .sub { color: var(--muted); font-size: 18px; max-width: 640px; }
   .center { text-align: center; }
   .center .sub { margin: 0 auto; }
+  .vid-ctl { text-align: center; margin-top: 14px; }
+  .vid-ctl .btn { display: inline-flex; background: var(--card); border-color: var(--line); color: var(--text); }
+  .vid-ctl .btn[hidden] { display: none; }
   .demo video { display: block; width: min(900px, 100%); aspect-ratio: 4 / 3; height: auto; margin: 34px auto 0; border-radius: 20px; box-shadow: var(--shadow); border: 1px solid var(--line); background: #2a1d5c; }
 
   /* Destaques: grade em blocos */
@@ -440,6 +449,7 @@
 </style>
 </head>
 <body>
+<a class="skip" href="#main">{{skip_link}}</a>
 
 <nav>
   <div class="wrap">
@@ -453,12 +463,13 @@
       {{lang_switch}}
       <a class="btn small star-btn" data-goatcounter-click="github-nav" href="https://github.com/Quost/menew" target="_blank" rel="noopener">
         <svg viewBox="0 0 16 16" fill="currentColor"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
-        {{star}}<span class="count" data-stars hidden></span>
+        {{star}}{{stars_count}}
       </a>
     </div>
   </div>
 </nav>
 
+<main id="main">
 <header class="desk">
   <div class="bar" aria-hidden="true">
     <div class="left">{{menubar}}</div>
@@ -470,22 +481,22 @@
   </div>
   <div class="desk-body">
     <div>
-      <a class="badge" data-goatcounter-click="release-badge" href="https://github.com/Quost/menew/releases/latest" target="_blank" rel="noopener">
-        <b data-version>{{badge_new}}</b> {{badge}}
+      <a class="badge" data-goatcounter-click="release-badge" href="{{release_url}}" target="_blank" rel="noopener">
+        <b>{{release_badge}}</b> {{badge}}
       </a>
       <h1>{{h1}}</h1>
       <p class="lead">{{lead}}</p>
       <div class="cta">
-        <a class="btn primary" data-download data-hero-cta data-goatcounter-click="download-hero" href="https://github.com/Quost/menew/releases/latest/download/Menew.dmg">
+        <a class="btn primary" data-download data-hero-cta data-goatcounter-click="download-hero" href="{{dmg_url}}">
           <svg viewBox="0 0 24 24" fill="currentColor"><path d="M16.37 12.6c-.02-2.3 1.88-3.4 1.96-3.46-1.07-1.56-2.73-1.78-3.32-1.8-1.41-.14-2.76.83-3.48.83-.72 0-1.82-.81-3-.79-1.54.02-2.96.9-3.76 2.27-1.6 2.78-.41 6.9 1.15 9.16.76 1.1 1.67 2.34 2.86 2.3 1.15-.05 1.58-.74 2.97-.74 1.38 0 1.77.74 2.98.72 1.23-.02 2.01-1.12 2.76-2.23.87-1.28 1.23-2.52 1.25-2.58-.03-.01-2.4-.92-2.42-3.65zM14.1 5.86c.63-.77 1.06-1.83.94-2.89-.91.04-2.01.61-2.67 1.37-.58.67-1.1 1.75-.96 2.79 1.02.08 2.05-.52 2.69-1.27z"/></svg>
           <span>{{download_mac}}</span>
         </a>
         <a class="btn ghost" data-goatcounter-click="github-hero" href="https://github.com/Quost/menew" target="_blank" rel="noopener">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
-          {{star_github}}<span class="count" data-stars hidden></span>
+          {{star_github}}{{stars_count}}
         </a>
       </div>
-      <p class="meta"><span data-meta>{{platforms}}</span> · English, Português, Deutsch, Español, 中文</p>
+      <p class="meta"><span>{{release_meta}}</span> · English, Português, Deutsch, Español, 中文</p>
       <p class="hero-more"><a href="#platforms" data-goatcounter-click="hero-platforms">{{hero_more}}</a></p>
     </div>
     <div class="pop">
@@ -508,7 +519,7 @@
         <div class="plat-head"><svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><path d="M16.37 12.6c-.02-2.3 1.88-3.4 1.96-3.46-1.07-1.56-2.73-1.78-3.32-1.8-1.41-.14-2.76.83-3.48.83-.72 0-1.82-.81-3-.79-1.54.02-2.96.9-3.76 2.27-1.6 2.78-.41 6.9 1.15 9.16.76 1.1 1.67 2.34 2.86 2.3 1.15-.05 1.58-.74 2.97-.74 1.38 0 1.77.74 2.98.72 1.23-.02 2.01-1.12 2.76-2.23.87-1.28 1.23-2.52 1.25-2.58-.03-.01-2.4-.92-2.42-3.65zM14.1 5.86c.63-.77 1.06-1.83.94-2.89-.91.04-2.01.61-2.67 1.37-.58.67-1.1 1.75-.96 2.79 1.02.08 2.05-.52 2.69-1.27z"/></svg><h3>{{plat_mac_t}}</h3><span class="tag stable">{{plat_mac_badge}}</span><span class="you-tag">{{plat_you}}</span></div>
         <p>{{plat_mac_d}}</p>
         <div class="acts">
-          <a class="btn primary small" data-goatcounter-click="download-platforms" href="https://github.com/Quost/menew/releases/latest/download/Menew.dmg">{{download_mac}}</a>
+          <a class="btn primary small" data-goatcounter-click="download-platforms" href="{{dmg_url}}">{{download_mac}}</a>
           <a class="link" data-goatcounter-click="platforms-mac" href="{{mac_path}}">{{plat_mac_more}} ›</a>
         </div>
       </div>
@@ -536,10 +547,11 @@
       <div class="eyebrow">{{demo_eyebrow}}</div>
       <h2>{{demo_h2}}</h2>
     </div>
-    <video autoplay muted loop playsinline preload="metadata" poster="/assets/menew-demo-poster.jpg" aria-label="{{demo_alt}}">
+    <video autoplay muted loop playsinline preload="metadata" poster="/assets/menew-demo-poster.jpg" aria-label="{{demo_alt}}" data-demo>
       <source src="/assets/menew-demo.webm" type="video/webm">
       <source src="/assets/menew-demo.mp4" type="video/mp4">
     </video>
+    <p class="vid-ctl"><button type="button" class="btn small" data-video-toggle hidden>{{video_pause}}</button></p>
   </div>
 </section>
 
@@ -703,7 +715,7 @@
       <h2>{{gal_h2}}</h2>
       <p class="sub">{{gal_sub}}</p>
     </div>
-    <div class="rail-nav"><button data-rail="-1" aria-label="‹">‹</button><button data-rail="1" aria-label="›">›</button></div>
+    <div class="rail-nav"><button type="button" data-rail="-1" aria-label="{{rail_prev}}">‹</button><button type="button" data-rail="1" aria-label="{{rail_next}}">›</button></div>
   </div>
   <div class="rail" data-rail-track>
     <figure><img class="light-only" loading="lazy" src="{{shots}}/notch-hover-light.png" alt="{{nat1_t}}"><img class="dark-only" loading="lazy" src="{{shots}}/notch-hover-dark.png" alt="{{nat1_t}}"><h3>{{nat1_t}}</h3><p>{{nat1_d}}</p></figure>
@@ -798,7 +810,7 @@
     <h2>{{final_h2}}</h2>
     <p class="sub" style="margin:0 auto">{{final_sub}}</p>
     <div class="cta" style="margin-top:28px;justify-content:center">
-      <a class="btn primary" data-download data-goatcounter-click="download-install" href="https://github.com/Quost/menew/releases/latest/download/Menew.dmg">{{download_menew}}<span data-size></span></a>
+      <a class="btn primary" data-download data-goatcounter-click="download-install" href="{{dmg_url}}">{{download_menew}}</a>
       <a class="btn ghost" data-goatcounter-click="install-options" href="{{mac_path}}#install">{{plat_mac_more}}</a>
       <a class="btn ghost" data-goatcounter-click="github-install" href="https://github.com/Quost/menew" target="_blank" rel="noopener">{{view_source}}</a>
     </div>
@@ -812,6 +824,8 @@
     </div>
   </div>
 </div>
+
+</main>
 
 {{family_band}}
 
@@ -827,7 +841,6 @@
   const T = {{js_strings}};
   // Preencha com seu usuário do Buy Me a Coffee para mostrar o botão
   const BUY_ME_A_COFFEE = "quost";
-  const REPO = "Quost/menew";
 
   if (BUY_ME_A_COFFEE) {
     document.querySelector("[data-coffee]").classList.add("on");
@@ -837,24 +850,22 @@
   // Conta cliques sem cookies (GoatCounter); não faz nada se o contador estiver desligado
   const track = name => { try { window.goatcounter && window.goatcounter.count({ path: name, event: true }); } catch (e) {} };
 
-  const fmt = n => n >= 1000 ? (n / 1000).toFixed(1).replace(/\.0$/, "") + "k" : String(n);
-
-  fetch(`https://api.github.com/repos/${REPO}`).then(r => r.ok ? r.json() : null).then(repo => {
-    if (!repo) return;
-    document.querySelectorAll("[data-stars]").forEach(el => { el.textContent = fmt(repo.stargazers_count); el.hidden = false; });
-  }).catch(() => {});
-
-  fetch(`https://api.github.com/repos/${REPO}/releases/latest`).then(r => r.ok ? r.json() : null).then(rel => {
-    if (!rel) return;
-    const v = rel.tag_name.replace(/^v/, "");
-    document.querySelector("[data-version]").textContent = "v" + v;
-    const dmg = (rel.assets || []).find(a => a.name.endsWith(".dmg"));
-    const size = dmg ? ` · ${(dmg.size / 1048576).toFixed(1)} MB` : "";
-    document.querySelector("[data-meta]").textContent = `${T.version} ${v}${size} · ${T.platforms}`;
-  }).catch(() => {});
+  // Versão, tamanho do DMG e estrelas vêm prontos do build: o navegador de quem visita não chama a API do GitHub
 
   // Notch vivo: reunião chegando, gravação e foco, como no app
   const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  // Vídeo de demonstração: botão de pausar/continuar; parado para quem pede menos movimento
+  const video = document.querySelector("[data-demo]"), videoBtn = document.querySelector("[data-video-toggle]");
+  if (video && videoBtn) {
+    const videoLabel = () => { videoBtn.textContent = video.paused ? T.video_play : T.video_pause; };
+    if (still) { video.removeAttribute("autoplay"); video.pause(); }
+    video.addEventListener("play", videoLabel);
+    video.addEventListener("pause", videoLabel);
+    videoBtn.addEventListener("click", () => { if (video.paused) video.play().catch(() => {}); else video.pause(); });
+    videoBtn.hidden = false;
+    videoLabel();
+  }
   const notch = document.querySelector("[data-notch]");
   const n1 = notch.querySelector("[data-n1]"), n2 = notch.querySelector("[data-n2]");
   const states = [

@@ -77,6 +77,11 @@ jobs:
         with:
           node-version: 22
 
+      # IndexNow only gets the pages whose HTML changed: keep the live build.json (page hashes) before replacing it
+      - name: Keep the live build.json
+        if: steps.poll.outputs.changed != 'false' && vars.DEPLOY_ENABLED == 'true'
+        run: curl -fsSL --retry 2 "https://menew.pururucos.com.br/build.json?t=$(date +%s)" -o "$RUNNER_TEMP/live-build.json" || echo "no live build.json"
+
       # Target "menew" = site menew-pururucos (menew.pururucos.com.br, folder public/); "menew-legacy" (menew.web.app)
       # and "menew-legacy-prd" (menew-prd.web.app) only 301 to it (hosting-redirect/). One site per target.
       - name: Deploy to Firebase Hosting
@@ -88,7 +93,7 @@ jobs:
 
       - name: Tell search engines (IndexNow)
         if: steps.poll.outputs.changed != 'false' && vars.DEPLOY_ENABLED == 'true'
-        run: python3 scripts/indexnow.py public
+        run: python3 scripts/indexnow.py public --previous "$RUNNER_TEMP/live-build.json"
 
       - name: Summary
         if: always()
