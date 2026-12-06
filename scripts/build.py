@@ -29,6 +29,7 @@ import json
 import os
 import re
 import shutil
+import struct
 import subprocess
 import sys
 from pathlib import Path
@@ -191,6 +192,29 @@ def file_size(size):
     return f"{size / 1048576:.1f} MB"
 
 
+def image_size(head):
+    """(width, height) from the first 30 bytes of a PNG, WebP or GIF file; None for anything else."""
+    if head[:8] == b"\x89PNG\r\n\x1a\n" and head[12:16] == b"IHDR" and len(head) >= 24:
+        return struct.unpack(">II", head[16:24])
+    if head[:6] in (b"GIF87a", b"GIF89a") and len(head) >= 10:
+        return struct.unpack("<HH", head[6:10])
+    if head[:4] == b"RIFF" and head[8:12] == b"WEBP":
+        chunk = head[12:16]
+        if chunk == b"VP8 " and head[23:26] == b"\x9d\x01\x2a" and len(head) >= 30:   # lossy
+            w, h = struct.unpack("<HH", head[26:30])
+            return w & 0x3FFF, h & 0x3FFF
+        if chunk == b"VP8L" and head[20:21] == b"\x2f" and len(head) >= 25:          # lossless
+            bits = int.from_bytes(head[21:25], "little")
+            return (bits & 0x3FFF) + 1, ((bits >> 14) & 0x3FFF) + 1
+        if chunk == b"VP8X" and len(head) >= 30:                                       # extended (alpha, animation)
+            return int.from_bytes(head[24:27], "little") + 1, int.from_bytes(head[27:30], "little") + 1
+    return None
+
+
+# A reference to a file under /assets/ in generated HTML, JSON-LD, CSS or text (absolute URLs included)
+ASSET_REF = re.compile(r"(/assets/[^\"'\s()<>?#\\,]+)")
+
+
 def page_url(rel):
     """Public URL of a generated HTML file (cleanUrls: mac/index.html is /mac)"""
     rel = rel[:-len("index.html")].rstrip("/") if rel.endswith("index.html") else rel
@@ -275,7 +299,10 @@ class Build:
         if dashes:
             raise SystemExit("em-dash (U+2014) in the site texts; use \":\" or \",\" instead:\n  " + "\n  ".join(dashes))
         self.template = read_text(ROOT / "site/templates/overview.html")
-        self.style = re.search(r"<style>\n(.*?)</style>", self.template, re.S).group(1)
+        # Shared CSS: one file with its hash in the name, cached for a year (firebase.json), instead of ~30 KB inline per page
+        self.css = read_text(ROOT / "site/templates/site.css")
+        self.css_path = f"/assets/site.{hashlib.sha256(self.css.encode()).hexdigest()[:8]}.css"
+        self.style = f'<link rel="stylesheet" href="{self.css_path}">'
         self.load_sources(overrides)
 
     # -- content and releases ------------------------------------------------------------------
@@ -423,30 +450,63 @@ class Build:
     # -- files ---------------------------------------------------------------------------------
 
     def copy_files(self):
+        """static/ as is, plus the shared CSS. The app repos' screenshots are only indexed here: copy_assets() publishes
+        the ones the pages use, after rendering."""
         if self.out.exists():
             shutil.rmtree(self.out)
         shutil.copytree(ROOT / "static", self.out)
+        write(self.out, self.css_path, self.css)
+        self.asset_src = {}  # public path (/assets/...) -> file in an app repo
         for platform, c in self.content.items():
             if not c.assets_dir:
                 continue
-            base = self.out / self.config["platforms"][platform]["assets_url"].lstrip("/")
+            base = self.config["platforms"][platform]["assets_url"].rstrip("/")
             for rel in c.assets:
-                dest = base / rel
-                if dest.exists():
-                    raise SystemExit(f"{platform}: asset {rel} collides with {dest.relative_to(self.out)} (rename it)")
-                dest.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copyfile(c.assets_dir / rel, dest)
+                public = f"{base}/{rel}"
+                if public in self.asset_src or (ROOT / "static" / public.lstrip("/")).exists():
+                    raise SystemExit(f"{platform}: asset {rel} collides with {public} (rename it)")
+                self.asset_src[public] = c.assets_dir / rel
+
+    def source(self, public):
+        """The file behind a public /assets/... path (this repo's static/ or an app repo), or None"""
+        static = ROOT / "static" / public.lstrip("/")
+        return static if static.is_file() else self.asset_src.get(public)
+
+    def copy_assets(self):
+        """Publishes the app repos' files that the generated pages, structured data or CSS refer to, not every file of
+        their assets folders. A referenced PNG brings its WebP and the other way round, so an image keeps both addresses
+        (the templates name the PNG; the pages show the WebP)."""
+        refs = set()
+        for f in self.out.rglob("*"):
+            if f.suffix in (".html", ".json", ".txt", ".xml", ".css"):
+                refs.update(ASSET_REF.findall(f.read_text(encoding="utf-8", errors="replace")))
+        refs |= {r[:-4] + ".webp" for r in refs if r.endswith(".png")} | {r[:-5] + ".png" for r in refs if r.endswith(".webp")}
+        copied = 0
+        for public in sorted(refs & set(self.asset_src)):
+            dest = self.out / public.lstrip("/")
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(self.asset_src[public], dest)
+            copied += 1
+        print(f"assets: {copied} of {len(self.asset_src)} app files used by the pages")
 
     def optimize_images(self, page):
-        """WebP when the app repo ships one next to the PNG (about 1/3 of the size), and lazy loading below the fold"""
+        """WebP when the app repo ships one next to the PNG (about 1/3 of the size), width/height from the file (no layout
+        shift while it loads), and lazy loading below the fold"""
         def fix(m):
             tag, src = m.group(0), m.group(1)
-            if (self.out / src.lstrip("/")).with_suffix(".webp").exists():
+            if src.endswith(".png") and self.source(src[:-4] + ".webp"):
                 tag = tag.replace(f'src="{src}"', f'src="{src[:-4]}.webp"')
+                src = src[:-4] + ".webp"
+            file = self.source(src)
+            if file and not re.search(r"\swidth=", tag):
+                with open(file, "rb") as fh:
+                    size = image_size(fh.read(30))
+                if size:
+                    tag = tag.replace("<img ", f'<img width="{size[0]}" height="{size[1]}" ', 1)
             if 'class="shot' in tag and not any(h in src for h in HERO):
                 tag = tag.replace("<img ", '<img loading="lazy" decoding="async" ', 1)
             return tag
-        return re.sub(r'<img [^>]*src="(/assets/[^"]+\.png)"[^>]*>', fix, page)
+        return re.sub(r'<img [^>]*src="(/assets/[^"]+\.(?:png|webp|gif))"[^>]*>', fix, page)
 
     # -- Pururucos band ------------------------------------------------------------------------
 
@@ -553,7 +613,7 @@ class Build:
                 "shots": "/assets" if lang == "en" else f"/assets/{lang}",
                 "og_image": f"{SITE}/assets/og/{lang}.png",
                 "og_locale": OG_LOCALE[lang],
-                "lang_switch": switch(lang, texts["lang_label"], texts["lang_go"]),
+                "lang_switch": switch(lang, texts["lang_label"], texts["lang_go"]), "style": self.style,
                 **self.mac_release_values(texts),
                 "linux_path": path(lang, "linux"), "mac_path": path(lang, "mac"), "windows_path": path(lang, "windows"),
                 "jsonld": self.overview_jsonld(lang, texts, n_faq, n_rep),
@@ -584,7 +644,7 @@ class Build:
 
     def build_compare(self):
         ctpl = read_text(ROOT / "site/templates/compare.html")
-        family_style = re.search(r"  /\* Pururucos: início.*?/\* Pururucos: fim \*/\n", self.template, re.S).group(0)
+        family_style = re.search(r"  /\* Pururucos: início.*?/\* Pururucos: fim \*/\n", self.css, re.S).group(0)
         ctpl = ctpl.replace("{{family_style}}", family_style.rstrip("\n"))
         mark = {"yes": ("✓ Yes", "yes"), "partial": ("◐ Partly", "partial"), "no": ("— No", "no")}
         esc = htmllib.escape
@@ -909,6 +969,7 @@ class Build:
         self.build_windows()
         self.build_404()
         self.build_seo()
+        self.copy_assets()
         self.build_info()
 
 

@@ -33,11 +33,14 @@ Generated files are never committed: CI builds the site into `public/` and deplo
 
 `scripts/build.py` (Python standard library only):
 
-1. copies `static/` (IndexNow key, og images, Pururucos images) into `public/`;
+1. copies `static/` (IndexNow key, og images, Pururucos images) into `public/`, plus the shared stylesheet
+   `site/templates/site.css` as `/assets/site.<hash>.css`;
 2. for each platform in `platforms.json`, takes the app repo's `site/` folder from `main` (or a local folder, see
-   below), validates it against the content contract (`scripts/content.py`) and copies its screenshots;
+   below) and validates it against the content contract (`scripts/content.py`);
 3. asks the GitHub Releases API for each app's latest release;
-4. renders every page in the 5 languages, plus `404.html`, `sitemap.xml`, `robots.txt`, `llms.txt` and `build.json`;
+4. renders every page in the 5 languages, plus `404.html`, `sitemap.xml`, `robots.txt`, `llms.txt` and `build.json`,
+   writing `width`/`height` on every screenshot (read from the PNG, WebP or GIF header), then publishes only the app
+   files the pages, structured data or CSS refer to (a PNG brings its WebP and the other way round);
 5. runs `scripts/check.py` on the result. Any problem fails the build, so nothing broken is ever deployed.
 
 ## Content contract (for app repositories)
@@ -83,7 +86,9 @@ Screenshots: English at the top of the assets folder (`palette-dark.png`), other
 language (`pt/palette-dark.png`). Allowed types: png, webp, jpg, gif, svg, mp4, webm. Other subfolders are ignored. When a
 `.webp` sits next to a `.png`, pages use the WebP. Every screenshot a template shows through `{{shots}}/…` must exist for
 all 5 languages. They are published under the platform's URL: Mac at `/assets/…` (the overview uses them too), Linux at
-`/assets/linux/…`, Windows at `/assets/windows/…`.
+`/assets/linux/…`, Windows at `/assets/windows/…`. Only files the site refers to are published; the others stay in the
+app repo. An SVG file containing `<script`, an event handler (`onload=` and so on), `javascript:` or `<foreignObject`
+fails validation, and the site serves every SVG under `/assets/` with a sandboxing `Content-Security-Policy`.
 
 Validate a content folder (what the app repos' CI runs, by checking out this repo):
 
@@ -231,7 +236,8 @@ GitHub CLI is logged in (`gh auth token`). On Windows, run with `PYTHONUTF8=1` (
 
 ```
 platforms.json            platforms: repo, page, template, asset URL, release channel, fallback, keys
-site/templates/           overview.html, mac.html, linux.html, windows.html, compare.html
+site/templates/           overview.html, mac.html, linux.html, windows.html, compare.html, 404.html, and site.css
+                          (the shared stylesheet, published as /assets/site.<hash>.css and cached for a year)
 site/i18n/<lang>.json     shared strings and overview texts (5 languages)
 site/compare.json         the /vs pages
 site/family.json          Pururucos products (scripts/sync-family.py)
