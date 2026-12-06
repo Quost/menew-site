@@ -3,6 +3,9 @@ name: CI
 # Every pull request: build the whole site from the app repos' current main content and the latest releases, and run
 # the same checks a deploy runs (every page and language present, internal links valid, no menew.web.app, canonical,
 # hreflang, sitemap, robots.txt, llms.txt, build.json, IndexNow key, og images). The job name is a required check.
+# Strict by default: invalid content in an app repo fails this check. While an app repo is broken and a change here must
+# not wait for its fix, set the repo variable CI_LAST_GOOD to "true": that platform is then built from the content the
+# live site uses (like deploys do), with a warning. Unset it again once the app repo is fixed.
 on:
   pull_request:
   workflow_dispatch:
@@ -32,6 +35,8 @@ jobs:
       - name: Unit tests
         run: python3 -m unittest discover -s tests
       - name: Build and check the site
+        env:
+          MENEW_LAST_GOOD: ${{ vars.CI_LAST_GOOD == 'true' && 'https://menew.pururucos.com.br/build.json' || '' }}
         run: python3 scripts/build.py --out public
       - name: Keep the built site (download it to preview locally)
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
