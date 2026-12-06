@@ -58,22 +58,46 @@ def http_get(url, accept="application/vnd.github+json", auth=True, timeout=30):
         return r.read()
 
 
+MAX_WAIT = 60  # seconds: the longest a rate-limited request waits before its retry
+
+
+def retry_delay(code, headers, now=None):
+    """Seconds to wait before retrying a rate-limited request (HTTP 403/429), capped at MAX_WAIT; None when the response
+    is not a rate limit (a plain 403 is a real refusal). Honors Retry-After, then x-ratelimit-reset when nothing is left."""
+    if code not in (403, 429):
+        return None
+    headers = {k.lower(): v for k, v in (headers or {}).items()}
+    retry_after = headers.get("retry-after", "").strip()
+    if retry_after.isdigit():
+        return min(int(retry_after), MAX_WAIT)
+    reset = headers.get("x-ratelimit-reset", "").strip()
+    if headers.get("x-ratelimit-remaining", "").strip() == "0" and reset.isdigit():
+        now = time.time() if now is None else now
+        return min(max(int(reset) - int(now), 0) + 1, MAX_WAIT)
+    return 5 if code == 429 else None
+
+
 def api(path, accept="application/vnd.github+json", missing_ok=False, attempts=3):
     for attempt in range(1, attempts + 1):
+        wait = 2 * attempt
         try:
             body = http_get(API + path, accept)
             return body if accept.endswith("raw") else json.loads(body)
         except urllib.error.HTTPError as e:
             if missing_ok and e.code == 404:
                 return None
-            if e.code < 500 or attempt == attempts:
+            limited = retry_delay(e.code, dict(e.headers or {}))
+            if (e.code < 500 and limited is None) or attempt == attempts:
                 detail = e.read().decode("utf-8", "replace")[:300]
                 raise SystemExit(f"GitHub API {path}: HTTP {e.code} {detail}") from None
+            if limited is not None:
+                wait = limited
+                print(f"GitHub API {path}: rate limited (HTTP {e.code}), retrying in {wait} s", file=sys.stderr)
         except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
             if attempt == attempts:
                 reason = getattr(e, "reason", e)
                 raise SystemExit(f"GitHub API {path}: {reason} (use --offline to build without the network)") from None
-        time.sleep(2 * attempt)
+        time.sleep(wait)
 
 
 def pick_release(repo, channel):
@@ -110,9 +134,8 @@ def remote_state(platform, cfg):
     raw = api(f"/repos/{repo}/contents/site/content.json?ref=main", "application/vnd.github.raw", missing_ok=True)
     state = {"repo": repo, "release": pick_release(repo, cfg["release"])}
     if raw is None:
-        if not cfg.get("fallback"):
-            raise SystemExit(f"{platform}: {repo} has no site/content.json on main (was its site content PR merged?)")
-        state.update(content="fallback", commits=[])
+        # without a fallback this is a content problem: the build reports it (or uses the last good content)
+        state.update(content="fallback" if cfg.get("fallback") else "missing", commits=[])
         return state
     try:
         doc = json.loads(raw)
@@ -172,13 +195,32 @@ def fingerprint(site, states):
     return hashlib.sha256(json.dumps(essence, sort_keys=True).encode()).hexdigest()
 
 
-def clone(repo, workdir):
-    """Shallow, sparse clone of main with only site/ (plus the assets folder that content.json points to)."""
-    dest = Path(workdir) / repo.replace("/", "__")
+def git(*args, repo=""):
+    """Runs git; a failure stops the build with git's own message instead of a traceback."""
+    try:
+        return subprocess.run(["git", *args], check=True, capture_output=True, text=True).stdout
+    except subprocess.CalledProcessError as e:
+        raise SystemExit(f"git {' '.join(args)} failed for {repo or 'this repo'} (exit {e.returncode}):\n"
+                         f"{(e.stderr or e.stdout or '').strip()[:1000]}") from None
+    except OSError as e:
+        raise SystemExit(f"git is not available ({e})") from None
+
+
+def clone(repo, workdir, ref=None):
+    """Shallow, sparse clone with only site/ (plus the assets folder that content.json points to): main, or the commit
+    `ref` (the last good content of a platform, see build.py --last-good)."""
+    dest = Path(workdir) / (repo.replace("/", "__") + (f"@{ref[:12]}" if ref else ""))
     url = os.environ.get("MENEW_GIT_BASE", "https://github.com/") + repo + ".git"
-    run = lambda *a: subprocess.run(["git", *a], check=True, capture_output=True, text=True)
-    run("clone", "--quiet", "--depth", "1", "--filter=blob:none", "--sparse", "--branch", "main", url, str(dest))
-    run("-C", str(dest), "sparse-checkout", "set", "site")
+    run = lambda *a: git(*a, repo=repo + (f"@{ref[:12]}" if ref else ""))
+    if ref:
+        run("init", "--quiet", str(dest))
+        run("-C", str(dest), "remote", "add", "origin", url)
+        run("-C", str(dest), "sparse-checkout", "set", "site")
+        run("-C", str(dest), "fetch", "--quiet", "--depth", "1", "--filter=blob:none", "origin", ref)
+        run("-C", str(dest), "checkout", "--quiet", "FETCH_HEAD")
+    else:
+        run("clone", "--quiet", "--depth", "1", "--filter=blob:none", "--sparse", "--branch", "main", url, str(dest))
+        run("-C", str(dest), "sparse-checkout", "set", "site")
     doc_path = dest / "site/content.json"
     if doc_path.exists():
         try:
@@ -188,6 +230,39 @@ def clone(repo, workdir):
         if ap and ap != "site" and not ap.startswith("site/"):
             run("-C", str(dest), "sparse-checkout", "add", ap)
     return dest / "site"
+
+
+def head(site_dir):
+    """Commit of a clone made by clone() (recorded in build.json as the platform's exact content snapshot)."""
+    return git("-C", str(Path(site_dir).parent), "rev-parse", "HEAD").strip()
+
+
+def last_good_candidates(entry):
+    """Commits to rebuild a platform from, newest first, given its entry in the live build.json ("platforms.<p>"):
+    the exact snapshot ("head") when recorded, then each content commit (the newest content commit holds every content
+    path as it was, since the others are its ancestors). Local or dirty builds are skipped: they are not on GitHub."""
+    shas = []
+    if isinstance(entry, dict):
+        if isinstance(entry.get("head"), str):
+            shas.append(entry["head"])
+        commits = [c for c in entry.get("commits") or [] if isinstance(c, dict) and isinstance(c.get("sha"), str)]
+        shas += [c["sha"] for c in sorted(commits, key=lambda c: str(c.get("date", "")), reverse=True)]
+    seen, out = set(), []
+    for sha in shas:
+        if len(sha) == 40 and all(ch in "0123456789abcdef" for ch in sha) and sha not in seen:
+            seen.add(sha)
+            out.append(sha)
+    return out
+
+
+def live_build(url):
+    """The live build.json (dict), or None when it cannot be read."""
+    try:
+        data = json.loads(http_get(f"{url}?t={int(time.time())}", "application/json", auth=False))
+        return data if isinstance(data, dict) else None
+    except (urllib.error.URLError, TimeoutError, ConnectionError, json.JSONDecodeError, ValueError) as e:
+        print(f"live build.json not available ({e})", file=sys.stderr)
+        return None
 
 
 def workdir():
@@ -206,12 +281,9 @@ def main(argv):
     fp = fingerprint(site_commit(), states)
     print(json.dumps({"fingerprint": fp, "platforms": states}, indent=2))
     if compare:
-        try:
-            live = json.loads(http_get(f"{compare}?t={int(datetime.datetime.now().timestamp())}", "application/json",
-                                       auth=False)).get("fingerprint")
-        except (urllib.error.URLError, json.JSONDecodeError, AttributeError) as e:
-            print(f"live build.json not available ({e}): rebuilding")
-            live = None
+        live = (live_build(compare) or {}).get("fingerprint")
+        if live is None:
+            print("no live fingerprint: rebuilding")
         changed = live != fp
         print(f"live: {live}\nnow:  {fp}\nchanged: {str(changed).lower()}")
         if os.environ.get("GITHUB_OUTPUT"):

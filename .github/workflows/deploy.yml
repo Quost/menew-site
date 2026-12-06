@@ -3,16 +3,20 @@ name: Deploy
 # Builds https://menew.pururucos.com.br from this repo (layout, overview, /vs, SEO) plus each app repo's site/ content
 # and the GitHub Releases, then deploys it to Firebase Hosting (project menew-prd).
 #   - push to main and manual runs: always build (and deploy, when enabled);
-#   - every 30 minutes: compare a cheap fingerprint (app repos' latest site/ commits + latest releases + this repo's
-#     commit) with https://menew.pururucos.com.br/build.json and stop right there when nothing changed.
+#   - every 30 minutes (at :13 and :43, off the busy top of the hour): compare a cheap fingerprint (app repos' latest
+#     site/ commits + latest releases + this repo's commit) with https://menew.pururucos.com.br/build.json and stop right
+#     there when nothing changed.
+# An app repo whose site content is broken does not block the deploy: that platform is built from the content the live
+# site was built from (--last-good, with a warning on the run), and the other platforms still go out.
 # No cross-repo tokens: the app repos never call this workflow; it polls them with the read-only GITHUB_TOKEN.
 # Deploying is off until the repo variable DEPLOY_ENABLED is "true" (until then the built site is kept as an artifact).
 on:
   push:
     branches: [main]
+    paths-ignore: ['**.md', 'LICENSE']
   workflow_dispatch:
   schedule:
-    - cron: "*/30 * * * *"
+    - cron: "13,43 * * * *"
 
 permissions:
   contents: read
@@ -51,7 +55,7 @@ jobs:
         if: steps.poll.outputs.changed != 'false'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: python3 scripts/build.py --out public
+        run: python3 scripts/build.py --out public --last-good https://menew.pururucos.com.br/build.json
 
       - name: Keep the built site for review (deploys are off)
         if: steps.poll.outputs.changed != 'false' && vars.DEPLOY_ENABLED != 'true'

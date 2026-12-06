@@ -93,8 +93,11 @@ python3 scripts/content.py linux ../menew-linux/site
 
 Rules of the contract:
 
-- A malformed `content.json`, a missing language, a missing key or a missing screenshot fails the build with a message
-  that names the repository, the language and the key.
+- A malformed `content.json`, a missing language, a missing key or a missing screenshot is reported with a message
+  that names the repository, the language and the key. Pull request checks here fail on it. Deploys do not stop: they
+  build that platform from the content the live site was built from (the commit recorded in the live `build.json`), show
+  the problem as a warning on the run, and deploy everything else. The broken platform's page stays as it was until its
+  repository is fixed (see "Last good content" below).
 - Windows is the only platform with a fallback: if `Quost/menew-windows` has no `site/content.json` on `main`, the build
   uses `site/fallback/windows/` here (the "coming soon" texts).
 - Content is merged into the HTML as written, so review content pull requests like code.
@@ -120,14 +123,36 @@ between builds.
 The app repositories never call this one. `.github/workflows/deploy.yml` runs:
 
 - on every push to `main` and on manual runs: always builds (and deploys, when enabled);
-- every 30 minutes: first computes a **fingerprint** with a handful of API calls (`python3 scripts/sources.py`):
+- every 30 minutes (at :13 and :43 past the hour): first computes a **fingerprint** with a handful of API calls (`python3 scripts/sources.py`):
   for each app repo, the SHA of the latest commit on `main` touching `site/` (and the assets folder its `content.json`
   points to) plus its latest release id and tag, and this repo's commit. If it equals the `fingerprint` in
   https://menew.pururucos.com.br/build.json (written by the last build, served with `Cache-Control: no-cache`), the run
   stops there. Otherwise it builds and deploys.
 
 So a merged content change or a new release reaches the site within about 30 minutes, with no secrets in the app repos.
-The scheduled poll only runs while `DEPLOY_ENABLED` is `true`.
+The scheduled poll only runs while `DEPLOY_ENABLED` is `true`. Pushes that only change Markdown files or `LICENSE` do not
+trigger a deploy.
+
+GitHub API calls retry on rate limits (HTTP 403/429), waiting as long as `Retry-After` or `x-ratelimit-reset` asks, up to
+60 seconds. A failed `git clone` stops the build with git's own error message.
+
+### Last good content
+
+One broken app repository must not block the whole site, so deploys run `scripts/build.py --last-good`:
+
+- when a platform's content on `main` is invalid (or missing), the build reads the live
+  https://menew.pururucos.com.br/build.json, clones that platform's repository at the commit recorded there
+  (`platforms.<platform>.head`, else its newest `commits` entry), validates it and builds the page from it;
+- the run gets a `::warning::` annotation naming the repository and the exact problem (language, key, file);
+- the new `build.json` keeps the last good commits (and the broken ones and the error under `last_good`), so later builds
+  fall back to the same content; its fingerprint still uses the broken commits, so the scheduled poll does not rebuild
+  every 30 minutes, only when the app repository changes again;
+- when there is nothing usable (no live `build.json`, or the recorded content fails too), the build fails as before.
+
+Pull request checks here stay strict by default (a broken app repo fails them, so nobody misses it). When a change here
+must go in while an app repo is broken, set the repository variable `CI_LAST_GOOD` to `true`: CI then builds like a
+deploy. Remove the variable once the app repo is fixed. Locally: `python3 scripts/build.py --last-good` (or
+`MENEW_LAST_GOOD=1`).
 
 ## Deploy
 
@@ -144,7 +169,8 @@ The scheduled poll only runs while `DEPLOY_ENABLED` is `true`.
 ## Pull requests
 
 `.github/workflows/ci.yml` (job **Build and check site**) builds the whole site from the app repos' current `main` and
-the latest releases and runs the same checks as a deploy. The built site is attached as an artifact.
+the latest releases and runs the same checks as a deploy. The built site is attached as an artifact. It is strict about
+app content unless the repository variable `CI_LAST_GOOD` is `true` (see "Last good content").
 
 ## Preview locally
 
@@ -155,6 +181,7 @@ python3 scripts/build.py --serve                        # build from GitHub, the
 python3 scripts/build.py --content mac=../menew/site --content linux=../menew-linux/site --serve
 python3 scripts/build.py --content windows=fallback     # force the Windows "coming soon" fallback
 python3 scripts/build.py --offline --content mac=../menew/site --content linux=../menew-linux/site  # no network
+python3 scripts/build.py --last-good                    # broken app content falls back to what the live site uses
 ```
 
 `--content platform=path` points at a local `site/` folder (an app repo checkout, any branch). The same works with

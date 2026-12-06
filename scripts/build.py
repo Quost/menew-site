@@ -6,8 +6,11 @@
     python3 scripts/build.py --content mac=../menew/site      # use a local content folder for one platform (repeatable)
     python3 scripts/build.py --content windows=fallback       # force the Windows "coming soon" fallback content
     python3 scripts/build.py --offline --content mac=... --content linux=...   # no network (versions show as "dev")
+    python3 scripts/build.py --last-good                      # a platform whose content is broken is built from the
+                                                              # commit the live site used (its build.json); deploys do this
 
-The same overrides work as environment variables: MENEW_CONTENT_MAC, MENEW_CONTENT_LINUX, MENEW_CONTENT_WINDOWS.
+The same overrides work as environment variables: MENEW_CONTENT_MAC, MENEW_CONTENT_LINUX, MENEW_CONTENT_WINDOWS, and
+MENEW_LAST_GOOD (a build.json URL, or 1 for the live one) for --last-good.
 
 What comes from where:
   - layout (site/templates), the overview page and the /vs pages, shared strings (site/i18n), the Pururucos band
@@ -35,6 +38,7 @@ from content import LANGS as LANG_CODES, ContentError, read_text
 
 ROOT = contract.ROOT
 SITE = "https://menew.pururucos.com.br"
+LIVE_BUILD = SITE + "/build.json"
 INDEXNOW_KEY = "df850856e8360dcdd128c85eb1c159fd"
 LANGS = {  # code: (lang attribute, native name)
     "en": ("en", "English"),
@@ -190,11 +194,25 @@ def write(out, rel, text):
 
 # ---------------------------------------------------------------- the build
 
+def annotate(level, title, message):
+    """A GitHub Actions annotation (shown on the run's summary page); a plain line anywhere else."""
+    esc = lambda t: str(t).replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+    print(f"::{level} title={esc(title).replace(':', '%3A').replace(',', '%2C')}::{esc(message)}", file=sys.stderr)
+
+
+def content_commits(state):
+    """The content commits a platform was actually built from (its last good ones when it fell back)."""
+    return (state.get("last_good") or state).get("commits") or []
+
+
 class Build:
-    def __init__(self, out, overrides, offline):
+    def __init__(self, out, overrides, offline, last_good=None):
         self.out = out
         self.config = contract.load_config()
         self.offline = offline
+        self.last_good = last_good  # URL of a build.json whose content commits replace broken content (None = strict)
+        self.live = None
+        self.tmp = None
         self.family = json.loads(read_text(ROOT / "site/family.json"))
         self.maker = self.family["maker"]
         self.org = {"@type": "Organization", "@id": self.maker["id"], "name": self.maker["name"], "url": self.maker["url"]}
@@ -210,11 +228,15 @@ class Build:
 
     # -- content and releases ------------------------------------------------------------------
 
+    def workdir(self):
+        self.tmp = self.tmp or sources.workdir()
+        return self.tmp
+
     def load_sources(self, overrides):
         self.content, self.states, problems = {}, {}, []
-        tmp = None
         for platform, cfg in self.config["platforms"].items():
             where = overrides.get(platform)
+            state, remote = None, False
             try:
                 if where == "fallback" or (where is None and self.offline and cfg.get("fallback")):
                     if not cfg.get("fallback"):
@@ -228,20 +250,28 @@ class Build:
                 elif self.offline:
                     raise SystemExit(f"--offline needs --content {platform}=PATH")
                 else:
+                    remote = True
                     state = sources.remote_state(platform, cfg)
                     if state["content"] == "fallback":
                         site_dir, label = ROOT / cfg["fallback"], f"fallback ({cfg['repo']} has no site/content.json)"
+                    elif state["content"] == "missing":
+                        raise ContentError(f"{platform} ({cfg['repo']}@main)",
+                                           [f"{cfg['repo']} has no site/content.json on main (was its site content PR merged?)"])
                     else:
-                        tmp = tmp or sources.workdir()
-                        site_dir = sources.clone(cfg["repo"], tmp)
+                        site_dir = sources.clone(cfg["repo"], self.workdir())
+                        state["head"] = sources.head(site_dir)
                         label = f"{cfg['repo']}@main"
                 self.content[platform] = contract.load(platform, site_dir, label, self.config)
                 self.states[platform] = state
                 print(f"{platform}: {label} ({len(self.content[platform].assets)} asset files)"
                       + (f", release {state['release']['tag']}" if state.get("release") else ", no release"))
             except ContentError as e:
-                problems.append(str(e))
+                if not (remote and self.last_good and self.use_last_good(platform, cfg, state, e)):
+                    problems.append(str(e))
         if problems:
+            if not self.last_good:
+                problems.append("To deploy the other platforms meanwhile, deploys build a broken platform from its last good "
+                                "content (--last-good); this run is strict.")
             raise SystemExit("\n\n".join(problems))
         self.site_commit = sources.site_commit()
         self.fingerprint = sources.fingerprint(self.site_commit, self.states)
@@ -258,9 +288,43 @@ class Build:
         own = datetime.date.today().isoformat() if dirty else (
             subprocess.run(["git", "-C", str(ROOT), "log", "-1", "--format=%cs", "--", "site", "static", "platforms.json"],
                            capture_output=True, text=True).stdout.strip() or datetime.date.today().isoformat())
-        dates = [own] + [c["date"] for s in self.states.values() for c in s.get("commits", [])] \
+        dates = [own] + [c["date"] for s in self.states.values() for c in content_commits(s)] \
                       + [s["release"]["published"] for s in self.states.values() if s.get("release") and s["release"]["published"]]
         self.updated = max(dates)
+
+    def use_last_good(self, platform, cfg, state, error):
+        """Builds a platform whose content on main is broken from the commit the live site was built from (the live
+        build.json), so one app repo cannot block every deploy. The fingerprint keeps the broken commits, so the scheduled
+        poll does not rebuild until the app repo changes again; build.json records the last good commits, so the next
+        build falls back to the same content. Returns False when there is nothing usable (the build then fails)."""
+        if self.live is None:
+            self.live = sources.live_build(self.last_good) or {}
+        entry = (self.live.get("platforms") or {}).get(platform)
+        if not isinstance(entry, dict) or entry.get("repo") != cfg["repo"]:
+            print(f"{platform}: no last good content in {self.last_good}", file=sys.stderr)
+            return False
+        candidates = [None] if entry.get("content") == "fallback" and cfg.get("fallback") else sources.last_good_candidates(entry)
+        for sha in candidates:
+            try:
+                if sha is None:
+                    site_dir, label = ROOT / cfg["fallback"], "fallback (last good)"
+                else:
+                    site_dir, label = sources.clone(cfg["repo"], self.workdir(), ref=sha), f"{cfg['repo']}@{sha[:12]} (last good)"
+                content = contract.load(platform, site_dir, label, self.config)
+            except (ContentError, SystemExit) as e:
+                print(f"{platform}: last good candidate {sha or 'fallback'} is not usable either:\n{e}", file=sys.stderr)
+                continue
+            self.content[platform] = content
+            state["last_good"] = {"content": "fallback" if sha is None else "repo", "head": sha,
+                                  "commits": [] if sha is None else entry.get("commits") or [], "error": str(error)}
+            self.states[platform] = state
+            print(f"{platform}: {label} ({len(content.assets)} asset files)"
+                  + (f", release {state['release']['tag']}" if state.get("release") else ", no release"))
+            annotate("warning", f"{cfg['repo']}: site content is broken",
+                     f"{platform} was built from its last good content ({label}) because the content on main is invalid. "
+                     f"Fix it in {cfg['repo']} (site/content.json or its assets):\n{error}")
+            return True
+        return False
 
     def texts(self, platform, lang):
         return self.content[platform].texts[lang]
@@ -717,10 +781,25 @@ class Build:
         # build.json: what this build was made from; the scheduled workflow compares its fingerprint before rebuilding
         info = {"fingerprint": self.fingerprint, "site": self.site_commit, "updated": self.updated,
                 "built_at": datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0).isoformat(),
-                "platforms": {p: {"repo": s["repo"], "content": s["content"], "commits": s.get("commits", []), "release": s["release"]}
-                              for p, s in self.states.items()}}
+                "platforms": {p: self.record(s) for p, s in self.states.items()}}
         write(self.out, "build.json", json.dumps(info, indent=2) + "\n")
         print("sitemap.xml, robots.txt, llms.txt, build.json")
+
+    @staticmethod
+    def record(state):
+        """A platform's entry in build.json: what its pages were built from. "head" is the exact commit of the content
+        (what --last-good rebuilds from); after a fallback, "last_good" keeps the broken commits and the error."""
+        rec = {"repo": state["repo"], "content": state["content"], "commits": state.get("commits", []),
+               "release": state["release"]}
+        if state.get("head"):
+            rec["head"] = state["head"]
+        lg = state.get("last_good")
+        if lg:
+            rec.update(content=lg["content"], commits=lg["commits"], head=lg["head"],
+                       last_good={"broken_commits": state.get("commits", []), "error": lg["error"]})
+            if not lg["head"]:
+                del rec["head"]
+        return rec
 
     def run(self):
         self.copy_files()
@@ -776,6 +855,10 @@ def main():
     ap.add_argument("--offline", action="store_true", help="no network: needs --content for mac and linux; no versions")
     ap.add_argument("--serve", nargs="?", const=8000, type=int, metavar="PORT", help="preview the result (default port 8000)")
     ap.add_argument("--no-check", action="store_true", help="skip the output checks (scripts/check.py)")
+    ap.add_argument("--last-good", nargs="?", const=LIVE_BUILD, metavar="BUILD_JSON_URL",
+                    default=os.environ.get("MENEW_LAST_GOOD") or None,
+                    help="when a platform's content on main is invalid, build it from the commit recorded in this build.json "
+                         f"(default {LIVE_BUILD}) with a warning, instead of failing")
     args = ap.parse_args()
     out = Path(args.out).resolve()
     # The output folder is wiped on every build: never point it at something else
@@ -785,7 +868,12 @@ def main():
     unknown = set(overrides) - {"mac", "linux", "windows"}
     if unknown:
         raise SystemExit(f"unknown platform(s) in --content: {', '.join(sorted(unknown))}")
-    b = Build(out, overrides, args.offline)
+    last_good = args.last_good
+    if last_good and last_good.lower() in ("1", "true", "yes"):
+        last_good = LIVE_BUILD
+    if last_good and last_good.lower() in ("0", "false", "no"):
+        last_good = None
+    b = Build(out, overrides, args.offline, last_good)
     b.run()
     if not args.no_check:
         import check
