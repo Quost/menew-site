@@ -3,10 +3,10 @@
   "platform": "windows",
   "texts": {
     "en": {
-      "win_title": "Menew for Windows (coming soon)",
-      "win_meta_desc": "Menew for Windows is in progress: the command palette, clipboard history and notes of the free, open source Menew app. Watch the GitHub repository to know when the first version is out.",
+      "win_title": "Menew for Windows (planned)",
+      "win_meta_desc": "Menew for Windows is planned: the command palette, clipboard history and notes of the free, open source Menew app. Watch the GitHub repository to know when the first version is out.",
       "win_h1": "Menew for <span class=\"grad\">Windows</span>",
-      "win_lead": "We're bringing Menew to Windows, starting with the command palette, clipboard history and notes. There's no version to download yet.",
+      "win_lead": "We plan to bring Menew to Windows, starting with the command palette, clipboard history and notes. There is no version to download yet and no date.",
       "win_cta": "Get notified: watch releases on GitHub",
       "win_how_h2": "How to get notified",
       "win_step1": "Open <b>github.com/Quost/menew-windows</b> and sign in to GitHub.",
@@ -22,10 +22,10 @@
       "win_card_d": "Command palette, clipboard history and notes. Free and open source."
     },
     "pt": {
-      "win_title": "Menew para Windows (em breve)",
-      "win_meta_desc": "O Menew para Windows está em desenvolvimento: a paleta de comandos, o clipboard e as notas do app grátis e open source Menew. Acompanhe o repositório no GitHub para saber quando sair a primeira versão.",
+      "win_title": "Menew para Windows (planejado)",
+      "win_meta_desc": "O Menew para Windows está planejado: a paleta de comandos, o clipboard e as notas do app grátis e open source Menew. Acompanhe o repositório no GitHub para saber quando sair a primeira versão.",
       "win_h1": "Menew para <span class=\"grad\">Windows</span>",
-      "win_lead": "Estamos levando o Menew para o Windows, começando pela paleta de comandos, pelo clipboard e pelas notas. Ainda não há versão para baixar.",
+      "win_lead": "Planejamos levar o Menew para o Windows, começando pela paleta de comandos, pelo clipboard e pelas notas. Ainda não há versão para baixar nem data.",
       "win_cta": "Seja avisado: acompanhe as versões no GitHub",
       "win_how_h2": "Como ser avisado",
       "win_step1": "Abra <b>github.com/Quost/menew-windows</b> e entre na sua conta do GitHub.",
@@ -41,10 +41,10 @@
       "win_card_d": "Paleta de comandos, clipboard e notas. Grátis e open source."
     },
     "de": {
-      "win_title": "Menew für Windows (demnächst)",
-      "win_meta_desc": "Menew für Windows ist in Arbeit: Befehlspalette, Zwischenablage-Verlauf und Notizen der kostenlosen Open-Source-App Menew. Beobachte das GitHub-Repository, um zu erfahren, wann die erste Version erscheint.",
+      "win_title": "Menew für Windows (geplant)",
+      "win_meta_desc": "Menew für Windows ist geplant: Befehlspalette, Zwischenablage-Verlauf und Notizen der kostenlosen Open-Source-App Menew. Beobachte das GitHub-Repository, um zu erfahren, wann die erste Version erscheint.",
       "win_h1": "Menew für <span class=\"grad\">Windows</span>",
-      "win_lead": "Wir bringen Menew auf Windows, zuerst mit Befehlspalette, Zwischenablage-Verlauf und Notizen. Noch gibt es keine Version zum Herunterladen.",
+      "win_lead": "Wir planen, Menew auf Windows zu bringen, zuerst mit Befehlspalette, Zwischenablage-Verlauf und Notizen. Es gibt noch keine Version zum Herunterladen und keinen Termin.",
       "win_cta": "Benachrichtigt werden: Releases auf GitHub beobachten",
       "win_how_h2": "So wirst du benachrichtigt",
       "win_step1": "Öffne <b>github.com/Quost/menew-windows</b> und melde dich bei GitHub an.",
@@ -60,10 +60,10 @@
       "win_card_d": "Befehlspalette, Zwischenablage-Verlauf und Notizen. Kostenlos und Open Source."
     },
     "es": {
-      "win_title": "Menew para Windows (próximamente)",
-      "win_meta_desc": "Menew para Windows está en desarrollo: la paleta de comandos, el historial del portapapeles y las notas de la app gratis y de código abierto Menew. Sigue el repositorio en GitHub para saber cuándo sale la primera versión.",
+      "win_title": "Menew para Windows (planeado)",
+      "win_meta_desc": "Menew para Windows está planeado: la paleta de comandos, el historial del portapapeles y las notas de la app gratis y de código abierto Menew. Sigue el repositorio en GitHub para saber cuándo sale la primera versión.",
       "win_h1": "Menew para <span class=\"grad\">Windows</span>",
-      "win_lead": "Estamos llevando Menew a Windows, empezando por la paleta de comandos, el historial del portapapeles y las notas. Aún no hay versión para descargar.",
+      "win_lead": "Planeamos llevar Menew a Windows, empezando por la paleta de comandos, el historial del portapapeles y las notas. Aún no hay versión para descargar ni fecha.",
       "win_cta": "Recibe el aviso: sigue las versiones en GitHub",
       "win_how_h2": "Cómo recibir el aviso",
       "win_step1": "Abre <b>github.com/Quost/menew-windows</b> e inicia sesión en GitHub.",
@@ -79,10 +79,10 @@
       "win_card_d": "Paleta de comandos, historial del portapapeles y notas. Gratis y de código abierto."
     },
     "zh": {
-      "win_title": "Windows 版 Menew（即将推出）",
-      "win_meta_desc": "Windows 版 Menew 正在开发：免费开源应用 Menew 的命令面板、剪贴板历史和笔记。关注 GitHub 仓库，第一个版本发布时就能知道。",
+      "win_title": "Windows 版 Menew（计划中）",
+      "win_meta_desc": "Windows 版 Menew 在计划中：免费开源应用 Menew 的命令面板、剪贴板历史和笔记。关注 GitHub 仓库，第一个版本发布时就能知道。",
       "win_h1": "Windows 版 <span class=\"grad\">Menew</span>",
-      "win_lead": "我们正在把 Menew 带到 Windows，先从命令面板、剪贴板历史和笔记开始。目前还没有可下载的版本。",
+      "win_lead": "我们计划把 Menew 带到 Windows，先从命令面板、剪贴板历史和笔记开始。目前还没有可下载的版本，也没有时间表。",
       "win_cta": "获取通知：在 GitHub 上关注版本发布",
       "win_how_h2": "如何获取通知",
       "win_step1": "打开 <b>github.com/Quost/menew-windows</b> 并登录 GitHub。",

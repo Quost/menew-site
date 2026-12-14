@@ -45,6 +45,7 @@
       "template": "windows.html",
       "assets_url": "/assets/windows",
       "release": "any",
+      "asset": "Menew-*-windows-*",
       "fallback": "site/fallback/windows",
       "shared": [
         "download_mac", "footer_linux", "footer_source", "mac_see_all", "nav_features", "nav_linux", "nav_mac",
