@@ -80,7 +80,7 @@
       <h1>{{win_h1}}</h1>
       <p class="lead">{{win_dl_lead}}</p>
       <div class="cta">
-        <a class="btn primary" data-goatcounter-click="win-download-hero" href="{{release_url}}" target="_blank" rel="noopener">
+        <a class="btn primary" data-win-download data-arm64="{{win_arm64_url}}" data-goatcounter-click="win-download-hero" href="{{win_x64_url}}">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
           {{win_dl_cta}}
         </a>
@@ -134,6 +134,15 @@
 </footer>
 
 <script>
+  // PCs com processador ARM (Snapdragon) recebem o instalador ARM64. Só navegadores Chromium dizem a arquitetura;
+  // nos outros fica o x64, que o Windows em ARM também roda.
+  const dl = document.querySelector("[data-win-download]");
+  if (dl && navigator.userAgentData && navigator.userAgentData.getHighEntropyValues) {
+    navigator.userAgentData.getHighEntropyValues(["architecture"]).then(v => {
+      if (v.architecture === "arm") dl.href = dl.dataset.arm64;
+    }).catch(() => {});
+  }
+
   const io = new IntersectionObserver(entries => entries.forEach(e => {
     if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); }
   }), { threshold: .12 });

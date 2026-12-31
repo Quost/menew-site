@@ -45,6 +45,9 @@
   .conn li span b { color: var(--text); }
   /* Instalação */
   .linst { max-width: 680px; margin: 40px auto 0; }
+  .desk-body.linux > div { min-width: 0; }
+  .desk-body.linux > div > .cmd { max-width: 620px; }
+  .desk-body.linux .cmd code { padding: 0; border: 0; background: none; border-radius: 0; }
   .linst .cmd code { padding: 0; border: 0; background: none; border-radius: 0; }
   .linst .steps code, .linst .hint code { font-size: 12px; }
   .linst .dl { margin: 18px 0 4px; }
@@ -96,6 +99,8 @@
         </a>
         <a class="btn ghost" data-goatcounter-click="linux-parity-hero" href="https://github.com/Quost/menew-linux/blob/main/docs/parity.md" target="_blank" rel="noopener">{{cta_status}}</a>
       </div>
+      <p class="hint">{{deb_cmd}}</p>
+      <div class="cmd"><code>cd /tmp &amp;&amp; wget {{deb_url}} &amp;&amp; sudo apt install ./{{deb_name}}</code><button class="copy-btn" data-done="{{copied}}">{{copy}}</button></div>
       <p class="meta">{{status_note}}</p>
       <p class="meta">{{platforms}}</p>
     </div>

@@ -479,7 +479,8 @@
   document.querySelectorAll("[data-rail]").forEach(b => b.addEventListener("click", () =>
     rail.scrollBy({ left: Number(b.dataset.rail) * Math.min(760, rail.clientWidth * .8), behavior: "smooth" })));
 
-  // Sistema de quem visita: destaca a plataforma e, no Linux ou no Windows, o botão principal leva à página certa.
+  // Sistema de quem visita: destaca a plataforma e, no Linux ou no Windows, o botão principal baixa o arquivo certo
+  // (antes de haver release, leva à página da plataforma).
   // Sem JS (ou num celular) fica tudo como está: Mac em destaque e as três plataformas na seção #platforms.
   const os = (() => {
     const ua = navigator.userAgent || "";
@@ -494,11 +495,19 @@
   if (card) card.classList.add("you");
   const hero = document.querySelector("[data-hero-cta]");
   if (hero && (os === "linux" || os === "windows")) {
-    hero.href = os === "linux" ? T.linux_path : T.windows_path;
+    // o .deb serve Debian, Ubuntu e derivados; quem anuncia outra distribuição recebe o AppImage
+    const file = os === "windows" ? T.win_url
+      : /fedora|suse|arch|gentoo|nixos/i.test(navigator.userAgent) ? T.appimage_url : T.deb_url;
+    hero.href = file || (os === "linux" ? T.linux_path : T.windows_path);
     hero.querySelector("span").textContent = os === "linux" ? T.plat_linux_cta : T.win_name;
     hero.querySelector("svg").remove();
     hero.removeAttribute("data-download");
     hero.dataset.goatcounterClick = "hero-" + os;
+    if (os === "windows" && file && navigator.userAgentData && navigator.userAgentData.getHighEntropyValues) {
+      navigator.userAgentData.getHighEntropyValues(["architecture"]).then(v => {
+        if (v.architecture === "arm") hero.href = T.win_arm64_url;
+      }).catch(() => {});
+    }
   }
 
   const io = new IntersectionObserver(entries => entries.forEach(e => {

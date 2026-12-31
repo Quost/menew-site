@@ -411,6 +411,29 @@ class Build:
             return True
         return False
 
+    def windows_downloads(self):
+        """The installers of the Windows release, linked directly; without them (or before a release) the links go to
+        the releases page."""
+        rel = self.win_rel
+        page = rel["url"] if rel else f"https://github.com/{self.config['platforms']['windows']['repo']}/releases"
+        files = (rel or {}).get("files") or {}
+        return {"win_x64_url": files.get("Menew-win-x64-Setup.exe", page),
+                "win_arm64_url": files.get("Menew-win-arm64-Setup.exe", page)}
+
+    def linux_downloads(self):
+        """The .deb and the AppImage of the Linux release, linked directly; before a release has them, the links go to
+        the releases page."""
+        rel = self.linux_rel
+        repo_url = "https://github.com/" + self.config["platforms"]["linux"]["repo"]
+        files = (rel or {}).get("files") or {}
+        def pick(suffix, fallback):
+            name = next((n for n in sorted(files) if n.endswith(suffix)), None)
+            return (files[name], name) if name else ((rel or {}).get("url") or f"{repo_url}/releases", fallback)
+        version = rel["tag"].lstrip("v") if rel else "VERSION"
+        deb_url, deb_name = pick("_amd64.deb", f"menew_{version}_amd64.deb")
+        appimage_url, appimage_name = pick("-x86_64.AppImage", f"Menew-{version}-x86_64.AppImage")
+        return {"deb_url": deb_url, "deb_name": deb_name, "appimage_url": appimage_url, "appimage_name": appimage_name}
+
     def texts(self, platform, lang):
         return self.content[platform].texts[lang]
 
@@ -634,7 +657,13 @@ class Build:
                 "js_strings": json.dumps({**{k: texts[k] for k in ("notch_meeting", "notch_join", "notch_focus")},
                                           **{k: htmllib.unescape(texts[k]) for k in ("plat_linux_cta", "video_play", "video_pause")},
                                           "win_name": plain(win["win_h1"]),
-                                          "linux_path": path(lang, "linux"), "windows_path": path(lang, "windows")}, ensure_ascii=False),
+                                          "linux_path": path(lang, "linux"), "windows_path": path(lang, "windows"),
+                                          # direct downloads for visitors on those systems (none before a release)
+                                          "win_url": self.windows_downloads()["win_x64_url"] if self.win_released else "",
+                                          "win_arm64_url": self.windows_downloads()["win_arm64_url"] if self.win_released else "",
+                                          "deb_url": self.linux_downloads()["deb_url"] if self.linux_rel else "",
+                                          "appimage_url": self.linux_downloads()["appimage_url"] if self.linux_rel else ""},
+                                         ensure_ascii=False),
             })
             page = self.optimize_images(render(self.template, values, label=f"overview {lang}"))
             write(self.out, "index.html" if lang == "en" else f"{lang}/index.html", page)
@@ -753,16 +782,9 @@ class Build:
         rel = self.linux_rel
         cfg = self.config["platforms"]["linux"]
 
-        # the .deb and the AppImage of the release, linked directly; before a release has them, the links go to the
-        # releases page
         files = (rel or {}).get("files") or {}
-        def pick(suffix, fallback):
-            name = next((n for n in sorted(files) if n.endswith(suffix)), None)
-            return (files[name], name) if name else ((rel or {}).get("url") or f"{repo_url}/releases", fallback)
-        version = rel["tag"].lstrip("v") if rel else "VERSION"
-        deb_url, deb_name = pick("_amd64.deb", f"menew_{version}_amd64.deb")
-        appimage_url, appimage_name = pick("-x86_64.AppImage", f"Menew-{version}-x86_64.AppImage")
-        linux_files = {"deb_url": deb_url, "deb_name": deb_name, "appimage_url": appimage_url, "appimage_name": appimage_name}
+        linux_files = self.linux_downloads()
+        deb_url = linux_files["deb_url"]
 
         def cards(t, prefix):
             n = sum(1 for k in t if re.fullmatch(rf"{prefix}\d+_t", k))
@@ -837,6 +859,7 @@ class Build:
                 "robots": "index, follow" if rel else "noindex, follow",
                 "release_url": rel["url"] if rel else f"{repo_url}/releases",
                 "release_version": rel["tag"] if rel else "",
+                **self.windows_downloads(),
             }, flags={"released": bool(rel)})
         print("windows: 5 languages, " + (f"download page ({rel['tag']})" if rel else "coming soon (noindex, not in the sitemap)"))
 
