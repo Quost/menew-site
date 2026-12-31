@@ -127,6 +127,10 @@ published release counts). Versions, sizes, download links and the GitHub star c
 build time: visitors' browsers never call the GitHub API. The stars are read once per build (they are not part of the
 fingerprint, so they refresh with the next build for any other reason).
 
+On Windows and Linux the download buttons point straight at the file: `Menew-win-x64-Setup.exe` (the ARM64 one when the
+browser says the processor is ARM), the `.deb`, or the AppImage for visitors whose browser names a distribution that
+does not take `.deb` packages.
+
 ## SEO details
 
 - **Dates**: each page has its own `lastmod` in the sitemap and `dateModified` in its JSON-LD: the overview follows its
